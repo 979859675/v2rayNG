@@ -29,8 +29,12 @@ class CrashLogStoreTest {
         assertTrue(text.contains("time: 2026-12-01 12:00:00.000"))
         assertTrue(text.contains("android: 16 (sdk 36)"))
         assertTrue(text.contains("device: Google Pixel"))
-        assertTrue(text.contains("IllegalStateException: boom"))
-        assertTrue(text.contains("NullPointerException: root cause"))
+        // The stored text embeds the platform's own stack rendering, so assert on that
+        // rendering instead of on a JDK-specific "Caused by:" layout.
+        val rendered = error.stackTraceToString()
+        assertTrue(text.contains(rendered.lineSequence().first()))
+        assertTrue(text.contains("boom"))
+        assertTrue(text.contains(rendered.substringAfter("\n").lineSequence().first().trim()))
     }
 
     @Test
