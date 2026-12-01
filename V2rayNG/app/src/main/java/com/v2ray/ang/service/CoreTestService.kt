@@ -19,6 +19,7 @@ import com.v2ray.ang.handler.AppLocaleManager
 import com.v2ray.ang.handler.MmkvManager
 import com.v2ray.ang.helper.MessageHelper
 import com.v2ray.ang.helper.NotificationHelper
+import com.v2ray.ang.util.CrashLogStore
 import com.v2ray.ang.util.LogUtil
 import java.util.concurrent.ConcurrentHashMap
 
@@ -111,10 +112,15 @@ class CoreTestService : Service() {
     private fun handleMeasureStart(message: TestServiceMessage, startId: Int, requestId: String) {
         LogUtil.i(AppConfig.TAG, "CoreTestService starting worker   subscription ${message.subscriptionId}")
 
-        val guidsList = when {
-            message.serverGuids.isNotEmpty() -> message.serverGuids
-            message.subscriptionId.isNotEmpty() -> MmkvManager.decodeServerList(message.subscriptionId)
-            else -> MmkvManager.decodeAllServerList()
+        val guidsList = try {
+            when {
+                message.serverGuids.isNotEmpty() -> message.serverGuids
+                message.subscriptionId.isNotEmpty() -> MmkvManager.decodeServerList(message.subscriptionId)
+                else -> MmkvManager.decodeAllServerList()
+            }
+        } catch (error: Exception) {
+            CrashLogStore.record(this, "test worker setup", error)
+            emptyList()
         }
 
         if (guidsList.isNotEmpty()) {
@@ -125,7 +131,13 @@ class CoreTestService : Service() {
                 onlyTcp = message.onlyTcp,
                 onEvent = { event ->
                     if (activeWorkers.containsKey(worker)) {
-                        handleWorkerEvent(event, message, requestId) { activeWorkers.remove(worker) }
+                        try {
+                            handleWorkerEvent(event, message, requestId) { activeWorkers.remove(worker) }
+                        } catch (error: Exception) {
+                            // A worker callback crashing would otherwise take the process down
+                            // right as the user is watching the test progress.
+                            CrashLogStore.record(this, "test worker event", error)
+                        }
                     }
                 }
             )
@@ -162,12 +174,18 @@ class CoreTestService : Service() {
 
             is RealPingEvent.Finish -> {
                 if (message.subscriptionId.isNotEmpty()) {
-                    if (MmkvManager.decodeSettingsBool(AppConfig.PREF_AUTO_REMOVE_INVALID_AFTER_TEST, false)) {
-                        AngConfigManager.removeInvalidServer(message.subscriptionId)
-                    }
+                    // Post-test cleanup runs on the service thread; record failures instead of
+                    // letting them kill the process after the measurements already finished.
+                    try {
+                        if (MmkvManager.decodeSettingsBool(AppConfig.PREF_AUTO_REMOVE_INVALID_AFTER_TEST, false)) {
+                            AngConfigManager.removeInvalidServer(message.subscriptionId)
+                        }
 
-                    if (MmkvManager.decodeSettingsBool(AppConfig.PREF_AUTO_SORT_AFTER_TEST, false)) {
-                        AngConfigManager.sortByTestResultsForSub(message.subscriptionId)
+                        if (MmkvManager.decodeSettingsBool(AppConfig.PREF_AUTO_SORT_AFTER_TEST, false)) {
+                            AngConfigManager.sortByTestResultsForSub(message.subscriptionId)
+                        }
+                    } catch (error: Exception) {
+                        CrashLogStore.record(this, "service post-test cleanup", error)
                     }
                 }
 

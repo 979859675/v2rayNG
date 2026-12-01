@@ -345,6 +345,9 @@
     <string name="logcat_copy">نسخ</string>
     <string name="logcat_clear">مسح</string>
     <string name="logcat_share">مشاركة السجل</string>
+    <string name="crash_report_title">تقرير الأعطال</string>
+    <string name="crash_report_message">أُغلق التطبيق بشكل غير متوقع في المرة السابقة. هل تريد عرض سجل العطل؟</string>
+    <string name="crash_report_view">عرض السجل</string>
     <string name="title_service_restart">إعادة تشغيل الخدمة</string>
     <string name="title_del_all_config">حذف جميع الإعدادات</string>
     <string name="title_del_duplicate_config">حذف الإعدادات المكررة</string>

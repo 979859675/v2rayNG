@@ -345,6 +345,9 @@
     <string name="logcat_copy">কপি করুন</string>
     <string name="logcat_clear">পরিষ্কার করুন</string>
     <string name="logcat_share">লগ শেয়ার করুন</string>
+    <string name="crash_report_title">ক্র্যাশ রিপোর্ট</string>
+    <string name="crash_report_message">অ্যাপটি গতবার অপ্রত্যাশিতভাবে বন্ধ হয়ে গেছে। ক্র্যাশ লগ দেখতে চান?</string>
+    <string name="crash_report_view">লগ দেখুন</string>
     <string name="title_service_restart">সার্ভিস পুনরায় চালু করুন</string>
     <string name="title_del_all_config">সব কনফিগারেশন মুছে ফেলুন</string>
     <string name="title_del_duplicate_config">ডুপ্লিকেট কনফিগারেশন মুছে ফেলুন</string>

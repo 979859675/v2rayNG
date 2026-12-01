@@ -349,6 +349,9 @@
     <string name="logcat_copy">Copy</string>
     <string name="logcat_clear">Clear</string>
     <string name="logcat_share">Share log</string>
+    <string name="crash_report_title">Crash report</string>
+    <string name="crash_report_message">The app closed unexpectedly last time. Do you want to view the crash log?</string>
+    <string name="crash_report_view">View log</string>
     <string name="title_service_restart">Restart service</string>
     <string name="title_del_all_config">Delete configs</string>
     <string name="title_del_duplicate_config">Delete duplicate configs</string>

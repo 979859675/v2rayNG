@@ -5,6 +5,7 @@ import androidx.lifecycle.viewModelScope
 import com.v2ray.ang.AppConfig
 import com.v2ray.ang.R
 import com.v2ray.ang.ui.base.BaseViewModel
+import com.v2ray.ang.util.CrashLogStore
 import com.v2ray.ang.util.LogUtil
 import com.v2ray.ang.util.Utils
 import kotlinx.coroutines.Dispatchers
@@ -15,6 +16,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.withContext
 import java.io.IOException
 
 class LogcatViewModel(application: Application) : BaseViewModel(application) {
@@ -30,6 +32,21 @@ class LogcatViewModel(application: Application) : BaseViewModel(application) {
 
     fun loadLogcat() {
         launchLoading {
+            // Read the persisted crash file off the main thread; the newest entries go on top.
+            val crashEntries = withContext(Dispatchers.IO) {
+                CrashLogStore.readEntries(app)
+            }.flatMap { entry ->
+                val lines = entry.lineSequence().filter { it.isNotBlank() }.toList()
+                // A fatal entry marks a run that died; the rest were caught and recorded.
+                val fatal = lines.any { it == "fatal: true" }
+                lines.mapIndexed { index, line ->
+                    when {
+                        index > 0 -> line
+                        fatal -> "Crash log (app closed) ${line.removePrefix("=== crash").trim()}"
+                        else -> "Crash log (handled) ${line.removePrefix("=== crash").trim()}"
+                    }
+                }
+            }
             try {
                 val lst = LinkedHashSet<String>()
                 lst.add("logcat")
@@ -43,9 +60,14 @@ class LogcatViewModel(application: Application) : BaseViewModel(application) {
 
                 logsetsAll.clear()
                 logsetsAll.addAll(allText)
+                // Crash entries outlive the process, so they stay on top of a fresh logcat.
+                logsetsAll.addAll(0, crashEntries)
                 applyFilter()
             } catch (e: IOException) {
                 LogUtil.e(AppConfig.TAG, "Failed to get logcat", e)
+                logsetsAll.clear()
+                logsetsAll.addAll(crashEntries)
+                applyFilter()
             }
         }
     }
@@ -65,6 +87,8 @@ class LogcatViewModel(application: Application) : BaseViewModel(application) {
             process.waitFor()
 
             logsetsAll.clear()
+            // Clearing logcat must also drop the persisted crash entries, or they reappear.
+            CrashLogStore.clear(app)
             _filteredLogs.value = emptyList()
         } catch (e: IOException) {
             LogUtil.e(AppConfig.TAG, "Failed to clear logcat", e)

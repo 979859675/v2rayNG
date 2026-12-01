@@ -9,6 +9,7 @@ import com.v2ray.ang.handler.AppLocaleManager
 import com.v2ray.ang.handler.MmkvManager
 import com.v2ray.ang.handler.SettingsManager
 import com.v2ray.ang.ui.compose.ThemeManager
+import com.v2ray.ang.util.CrashLogStore
 
 class AngApplication : Application() {
     companion object {
@@ -34,6 +35,9 @@ class AngApplication : Application() {
      */
     override fun onCreate() {
         super.onCreate()
+
+        // Install the crash handler first so a failure during startup is still recorded.
+        CrashLogStore.install(this)
 
         MmkvManager.initialize(this)
 

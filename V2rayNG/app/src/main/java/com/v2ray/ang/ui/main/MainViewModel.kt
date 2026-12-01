@@ -21,6 +21,7 @@ import com.v2ray.ang.extension.delay
 import com.v2ray.ang.extension.isComplexType
 import com.v2ray.ang.extension.matchesPattern
 import com.v2ray.ang.ui.base.BaseViewModel
+import com.v2ray.ang.util.CrashLogStore
 import com.v2ray.ang.util.LogUtil
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
@@ -1087,15 +1088,26 @@ class MainViewModel(
                     status = MainStatus.Testing
                 )
             }
-            withContext(ioDispatcher) {
-                dataSource.clearAllTestDelayResults(ids)
-                cacheMutex.withLock {
-                    groupDataCache.keys.toList().forEach { cachedGroupId ->
-                        groupDataCache[cachedGroupId]?.let { cached ->
-                            groupDataCache[cachedGroupId] = cached.map { clearTestResult(it) }
+            try {
+                withContext(ioDispatcher) {
+                    dataSource.clearAllTestDelayResults(ids)
+                    cacheMutex.withLock {
+                        groupDataCache.keys.toList().forEach { cachedGroupId ->
+                            groupDataCache[cachedGroupId]?.let { cached ->
+                                groupDataCache[cachedGroupId] = cached.map { clearTestResult(it) }
+                            }
                         }
                     }
                 }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                // A crash report for a test that dies before any result arrives.
+                CrashLogStore.record(app, "all-groups test start", error)
+                toastError(R.string.toast_failure)
+                testRequests.completeBulk(request.id)
+                resetTestStatus()
+                return@launch
             }
             mutableServerGroupState(groupId).update { current ->
                 current.copy(
@@ -1131,11 +1143,20 @@ class MainViewModel(
         val request = testRequests.completeBulk(requestId) ?: return
         resetTestStatus()
         viewModelScope.launch(ioDispatcher) {
-            if (request.scope == BulkScope.AllGroups) {
-                applyAutoPreferencesAfterAllGroupsTest()
+            try {
+                if (request.scope == BulkScope.AllGroups) {
+                    applyAutoPreferencesAfterAllGroupsTest()
+                }
+                cacheMutex.withLock { groupDataCache.clear() }
+                reloadAllGroups(_uiState.value.groups.map { it.id })
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                // Auto-clean/sort and the reload happen right after a test; a failure here used
+                // to disappear into logcat, which a killed process cannot keep.
+                CrashLogStore.record(app, "post-test cleanup", error)
+                toastError(R.string.toast_failure)
             }
-            cacheMutex.withLock { groupDataCache.clear() }
-            reloadAllGroups(_uiState.value.groups.map { it.id })
         }
     }
 
