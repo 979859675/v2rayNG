@@ -85,6 +85,11 @@ jobs:
           fi
           echo "Gradle failed; publishing the log tail where the API can read it."
           tail -n 400 /tmp/build.log > /tmp/tail.log
+          # Full assertion text lives in the JUnit XML, not in the Gradle summary.
+          find app/build/test-results -name '*.xml' -print0 2>/dev/null \
+            | xargs -0 grep -l '<failure' 2>/dev/null \
+            | head -3 \
+            | xargs -r grep -A 12 '<failure' >> /tmp/tail.log 2>/dev/null || true
           {
             echo '```'
             cat /tmp/tail.log

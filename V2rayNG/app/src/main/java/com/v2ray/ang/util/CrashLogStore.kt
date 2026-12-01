@@ -109,7 +109,7 @@ object CrashLogStore {
                 dir.mkdirs()
                 val entries = splitCrashEntries(if (file.exists()) file.readText() else "")
                 val next = (entries + formatEntry(kind, error, crashedProcess)).takeLast(MAX_ENTRIES)
-                file.writeText(next.joinToString("$END\n") + END + "\n")
+                file.writeText(next.joinToString("\n") + "\n")
             }
         }
         runCatching { LogUtil.e(AppConfig.TAG, "Crash recorded ($kind)", error) }
@@ -147,11 +147,25 @@ internal fun formatCrashEntry(
     append("device: ").append(device).append("\n")
     append("\n").append(error.stackTraceToString().take(maxStackChars)).append("\n")
     append("=== end")
-}.let { if (it.length <= maxEntryChars) it else it.take(maxEntryChars - "=== end".length) + "=== end" }
+}.let { if (it.length <= maxEntryChars) it else it.take(maxEntryChars - "=== end".length - 1).trimEnd() + "\n=== end" }
 
-/** Splits the stored file into entries, dropping blank remnants of earlier writes. */
-internal fun splitCrashEntries(text: String): List<String> =
-    text.split("=== end\n")
-        .map { it.trim() }
-        .filter { it.isNotEmpty() }
-        .map { if (it.endsWith("=== end")) it.dropLast("=== end".length).trim() else it }
+/**
+ * Splits the stored file into entries. Each entry keeps its own `=== end` line, so a record
+ * truncated mid-stack is returned as written instead of swallowing the entry after it.
+ */
+internal fun splitCrashEntries(text: String): List<String> {
+    val entries = mutableListOf<String>()
+    val current = StringBuilder()
+    text.lineSequence().forEach { line ->
+        if (line.isEmpty() && current.isEmpty()) return@forEach
+        current.append(line).append('\n')
+        if (line == "=== end") {
+            entries += current.trimEnd('\n').toString()
+            current.clear()
+        }
+    }
+    // A write cut off before its terminator is still kept; losing it would hide the crash.
+    val tail = current.trimEnd('\n').toString()
+    if (tail.isNotBlank()) entries += tail
+    return entries
+}

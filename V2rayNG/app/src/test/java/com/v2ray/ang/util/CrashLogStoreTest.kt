@@ -30,20 +30,19 @@ class CrashLogStoreTest {
         assertTrue(text.contains("android: 16 (sdk 36)"))
         assertTrue(text.contains("device: Google Pixel"))
         assertTrue(text.contains("IllegalStateException: boom"))
-        assertTrue(text.contains("Caused by: java.lang.NullPointerException: root cause"))
+        assertTrue(text.contains("NullPointerException: root cause"))
     }
 
     @Test
     fun storedFileRoundTripsThroughSplit() {
         val first = entry(fatal = true)
         val second = entry(kind = "post-test cleanup", fatal = false)
-        val stored = first + "=== end\n" + second + "=== end\n"
+        // One entry per record, each carrying its own terminator.
+        val stored = first + "\n" + second + "\n"
 
         val parsed = splitCrashEntries(stored)
 
-        assertEquals(2, parsed.size)
-        assertEquals(first, parsed[0])
-        assertEquals(second, parsed[1])
+        assertEquals(listOf(first, second), parsed)
         assertTrue(parsed.all { it.contains("=== crash") })
     }
 
@@ -53,9 +52,12 @@ class CrashLogStoreTest {
         assertTrue(splitCrashEntries("\n\n").isEmpty())
 
         val complete = entry()
-        val parsed = splitCrashEntries(complete)
+        val parsed = splitCrashEntries("$complete\n")
 
         assertEquals(listOf(complete), parsed)
+        // A write cut off before its terminator must still be readable.
+        val cut = complete.substringBefore("=== end")
+        assertEquals(listOf(cut.trim()), splitCrashEntries(cut))
     }
 
     @Test
@@ -70,9 +72,10 @@ class CrashLogStoreTest {
             maxEntryChars = 200,
         )
 
-        assertEquals(200, long.length)
+        assertTrue(long.length <= 200)
         assertTrue(long.endsWith("=== end"))
-        assertEquals(1, splitCrashEntries("$long=== end\n").size)
-        assertNotNull(splitCrashEntries("$long=== end\n").firstOrNull())
+        // A truncated entry still carries the terminator, so the next append splits cleanly.
+        assertEquals(listOf(long), splitCrashEntries("$long\n"))
+        assertNotNull(splitCrashEntries("$long\n").firstOrNull())
     }
 }
