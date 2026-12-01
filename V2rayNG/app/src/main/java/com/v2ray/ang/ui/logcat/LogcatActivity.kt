@@ -25,6 +25,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -139,6 +140,12 @@ fun LogcatScreen(
     var showSearch by remember { mutableStateOf(false) }
 
     val listState = rememberLazyListState()
+
+    // The screen used to stay empty until the refresh button was tapped, which made a stored
+    // crash look like nothing had been recorded.
+    LaunchedEffect(viewModel) {
+        viewModel.loadLogcat()
+    }
 
     Scaffold(
         contentWindowInsets = WindowInsets(0),

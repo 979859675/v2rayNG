@@ -1,82 +1,144 @@
 package com.v2ray.ang.util
 
+import android.app.Activity
+import android.app.Application
 import android.content.Context
 import android.os.Build
+import android.os.Bundle
+import android.util.Log
 import com.v2ray.ang.AppConfig
 import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import java.util.concurrent.atomic.AtomicInteger
 
 /**
- * Appends handled and unhandled crashes to a file under `filesDir/crash`.
+ * Persists crashes and the breadcrumbs leading to them under `filesDir/crash`.
  *
- * logcat is a process-lifetime ring buffer, so a crash that kills the app leaves little behind
- * for the Logcat screen or `adb logcat` to show. These entries survive the process so a user can
- * share exactly what happened.
+ * A Java crash is caught by the thread handler below. A native crash (the core, or a vendor
+ * library) never reaches Java, so those entries are pulled from the system crash buffer on the
+ * next launch instead. The foreground marker additionally reports a run that disappeared
+ * without a Java exception at all.
  */
 object CrashLogStore {
     private const val DIR_NAME = "crash"
     private const val FILE_NAME = "crashes.txt"
+    private const val MARKER_FILE = "notified.txt"
+    private const val FOREGROUND_FILE = "foreground.txt"
     private const val MAX_ENTRIES = 20
     private const val MAX_ENTRY_CHARS = 12_000
     private const val MAX_STACK_CHARS = 6_000
     private const val END = "=== end"
-    private const val MARKER_FILE = "notified.txt"
+    private const val KIND_ABRUPT = "abrupt-exit"
+
+    /** Appears in `logcat -s GoLog`, so breadcrumbs survive a native crash. */
+    private const val CORE_TAG = "GoLog"
 
     @Volatile
     private var crashDir: File? = null
 
+    @Volatile
+    private var abruptExitReported = false
+
     private val dirLock = Any()
+    private val startedActivities = AtomicInteger(0)
 
     /** Must run in [Application.onCreate] so the handler exists before any screen is drawn. */
-    fun install(context: Context) {
+    fun install(application: Application) {
         if (crashDir != null) return
-        val dir = File(context.filesDir, DIR_NAME)
+        val dir = File(application.filesDir, DIR_NAME)
         crashDir = dir
+
+        reportAbruptExit(dir)
+
         val previous = Thread.getDefaultUncaughtExceptionHandler()
         Thread.setDefaultUncaughtExceptionHandler { thread, error ->
             // The failing thread dies right after this handler returns; write before delegating.
             record(dir, "uncaught", error, crashedProcess = true)
             previous?.uncaughtException(thread, error)
         }
+
+        application.registerActivityLifecycleCallbacks(object : Application.ActivityLifecycleCallbacks {
+            override fun onActivityStarted(activity: Activity) {
+                if (startedActivities.incrementAndGet() == 1) markForeground(dir)
+            }
+
+            override fun onActivityStopped(activity: Activity) {
+                if (startedActivities.decrementAndGet() == 0) clearForeground(dir)
+            }
+
+            override fun onActivityCreated(activity: Activity, savedInstanceState: Bundle?) = Unit
+            override fun onActivityResumed(activity: Activity) = Unit
+            override fun onActivityPaused(activity: Activity) = Unit
+            override fun onActivitySaveInstanceState(activity: Activity, outState: Bundle) = Unit
+            override fun onActivityDestroyed(activity: Activity) = Unit
+        })
+
+        event("app start ${Build.VERSION.RELEASE} (sdk ${Build.VERSION.SDK_INT})")
+    }
+
+    /**
+     * Writes a breadcrumb to logcat's own ring buffer. Java crashes and the system both keep
+     * that buffer after the process dies, which is the only trail a native crash leaves.
+     */
+    fun event(message: String) {
+        runCatching { Log.println(Log.INFO, CORE_TAG, message) }
     }
 
     /** Records an exception that was caught; otherwise it would vanish in a release build. */
     fun record(context: Context, kind: String, error: Throwable) {
-        record(crashDir ?: File(context.filesDir, DIR_NAME).also { crashDir = it }, kind, error, false)
+        record(dirOf(context), kind, error, crashedProcess = false)
     }
 
     /** Stored entries, newest first, one string per entry. */
-    fun readEntries(context: Context): List<String> {
-        val dir = crashDir ?: File(context.filesDir, DIR_NAME).also { crashDir = it }
-        return readEntries(dir.resolve(FILE_NAME))
+    fun readEntries(context: Context): List<String> =
+        readEntries(dirOf(context).resolve(FILE_NAME))
+
+    /**
+     * Native crashes never reach the Java handler, so read them from the system buffer. Only
+     * lines that belong to this app or a fatal signal are kept.
+     */
+    fun readSystemCrashBuffer(packageName: String, maxLines: Int = 400): List<String> {
+        val text = runCatching {
+            val process = Runtime.getRuntime().exec(
+                arrayOf("logcat", "-b", "crash", "-d", "-v", "time")
+            )
+            process.inputStream.bufferedReader().use { it.readLines() }
+        }.getOrElse {
+            // Older releases merge crash into the main buffer and reject "-b crash".
+            runCatching {
+                val process = Runtime.getRuntime().exec(arrayOf("logcat", "-d", "-v", "time"))
+                process.inputStream.bufferedReader().use { it.readLines() }
+            }.getOrDefault(emptyList())
+        }
+        return selectCrashBufferLines(text, packageName).takeLast(maxLines).asReversed()
     }
 
     /** Drops every stored entry and the "already reported" marker. */
     fun clear(context: Context) {
-        val dir = crashDir ?: File(context.filesDir, DIR_NAME).also { crashDir = it }
+        val dir = dirOf(context)
         synchronized(dirLock) {
             runCatching { dir.resolve(FILE_NAME).delete() }
             runCatching { dir.resolve(MARKER_FILE).delete() }
         }
+        abruptExitReported = false
     }
 
     /** True when the stored entries have changed since the last report. */
     fun hasUnreported(context: Context): Boolean {
-        val dir = crashDir ?: File(context.filesDir, DIR_NAME).also { crashDir = it }
+        val dir = dirOf(context)
         synchronized(dirLock) {
             val file = dir.resolve(FILE_NAME)
             if (!file.exists()) return false
             val marker = runCatching { dir.resolve(MARKER_FILE).readText() }.getOrDefault("")
-            // Remember the newest entry itself; a truncated or replaced file changes this too.
             return marker != fileState(file)
         }
     }
 
     /** Marks the current file state as reported; returns false if it already was. */
     fun markReported(context: Context): Boolean {
-        val dir = crashDir ?: File(context.filesDir, DIR_NAME).also { crashDir = it }
+        val dir = dirOf(context)
         synchronized(dirLock) {
             val file = dir.resolve(FILE_NAME)
             if (!file.exists()) return false
@@ -87,6 +149,44 @@ object CrashLogStore {
                 true
             }.getOrDefault(false)
         }
+    }
+
+    private fun dirOf(context: Context): File =
+        crashDir ?: File(context.filesDir, DIR_NAME).also { crashDir = it }
+
+    /**
+     * The foreground marker only exists while an activity is started. Surviving a launch means
+     * the previous run vanished without a Java exception: a native crash, or the system killing
+     * the process. Both are worth reporting, since Java cannot log them.
+     */
+    private fun reportAbruptExit(dir: File) {
+        val marker = dir.resolve(FOREGROUND_FILE)
+        if (!marker.exists()) return
+        val startedAt = runCatching { marker.readText().trim() }.getOrDefault("")
+        runCatching { marker.delete() }
+        if (startedAt.isEmpty()) return
+        abruptExitReported = true
+        record(
+            dir,
+            KIND_ABRUPT,
+            IllegalStateException(
+                "Last session started at $startedAt and never returned to the background.\n" +
+                    "No Java exception was caught, so this was a native crash or the system\n" +
+                    "killed the process. See the system crash buffer entries below."
+            ),
+            crashedProcess = true,
+        )
+    }
+
+    private fun markForeground(dir: File) {
+        runCatching {
+            dir.mkdirs()
+            dir.resolve(FOREGROUND_FILE).writeText(now())
+        }
+    }
+
+    private fun clearForeground(dir: File) {
+        runCatching { dir.resolve(FOREGROUND_FILE).delete() }
     }
 
     /** Size plus the newest entry hash; a rewritten or truncated file changes at least one. */
@@ -112,6 +212,7 @@ object CrashLogStore {
                 file.writeText(next.joinToString("\n") + "\n")
             }
         }
+        runCatching { Log.e(CORE_TAG, "Crash recorded ($kind)", error) }
         runCatching { LogUtil.e(AppConfig.TAG, "Crash recorded ($kind)", error) }
     }
 
@@ -120,12 +221,21 @@ object CrashLogStore {
             kind = kind,
             error = error,
             crashedProcess = crashedProcess,
-            time = SimpleDateFormat("yyyy-MM-dd HH:mm:ss.SSS", Locale.US).format(Date()),
+            time = now(),
             android = "${Build.VERSION.RELEASE} (sdk ${Build.VERSION.SDK_INT})",
             device = "${Build.MANUFACTURER} ${Build.MODEL}",
             maxStackChars = MAX_STACK_CHARS,
             maxEntryChars = MAX_ENTRY_CHARS,
         )
+
+    private fun now(): String = SimpleDateFormat("yyyy-MM-dd HH:mm:ss.SSS", Locale.US).format(Date())
+
+    /** True once when the previous launch ended abruptly; used to explain a silent restart. */
+    fun consumedAbruptExit(): Boolean {
+        if (!abruptExitReported) return false
+        abruptExitReported = false
+        return true
+    }
 }
 
 /** One stored entry; the trailing marker lets the next write split the file without parsing it. */
@@ -168,4 +278,32 @@ internal fun splitCrashEntries(text: String): List<String> {
     val tail = current.trimEnd('\n').toString()
     if (tail.isNotBlank()) entries += tail
     return entries
+}
+
+/**
+ * Keeps the blocks that describe this app crashing: either a native tombstone
+ * (`*** *** ***` dump with our package) or the Java `FATAL EXCEPTION` report. Blocks from
+ * other apps are dropped so the log stays readable.
+ */
+internal fun selectCrashBufferLines(lines: List<String>, packageName: String): List<String> {
+    val blocks = mutableListOf<MutableList<String>>()
+    var current: MutableList<String>? = null
+    lines.forEach { line ->
+        val startsBlock = line.contains("*** *** ***") ||
+            line.contains("Fatal signal") ||
+            line.contains("FATAL EXCEPTION") ||
+            line.startsWith("--------- beginning")
+        if (startsBlock) {
+            current = mutableListOf<String>().also { blocks += it }
+        }
+        current?.add(line) ?: run {
+            // Leading lines before the first marker are still worth keeping when they name us.
+            if (line.contains(packageName)) {
+                current = mutableListOf(line).also { blocks += it }
+            }
+        }
+    }
+    return blocks
+        .filter { block -> block.any { it.contains(packageName) } }
+        .flatten()
 }

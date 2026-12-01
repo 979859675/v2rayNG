@@ -82,4 +82,53 @@ class CrashLogStoreTest {
         assertEquals(listOf(long), splitCrashEntries("$long\n"))
         assertNotNull(splitCrashEntries("$long\n").firstOrNull())
     }
+
+    @Test
+    fun nativeTombstoneBlockForThisAppIsKept() {
+        val lines = listOf(
+            "12-01 21:59:01.000 I/ActivityManager( 900): Start proc com.other",
+            "--------- beginning of crash",
+            "12-01 21:59:05.456 F/libc    (1234): Fatal signal 11 (SIGSEGV) in com.v2ray.ang.edt",
+            "12-01 21:59:05.456 F/DEBUG   ( 555): *** *** *** *** *** *** *** *** *** *** *** ***",
+            "12-01 21:59:05.456 F/DEBUG   ( 555): pid: 1234, tid: 1234, name: com.v2ray.ang.edt  >>> com.v2ray.ang.edt <<<",
+            "12-01 21:59:05.456 F/DEBUG   ( 555):     x0  0000000000000000",
+            "12-01 21:59:05.470 I/GoLog   (1234): ping test start: 42 profiles onlyTcp=false",
+            "12-01 21:59:06.000 I/ActivityManager( 900): Process com.v2ray.ang.edt (pid 1234) has died: fg TOP",
+        )
+
+        val kept = selectCrashBufferLines(lines, "com.v2ray.ang.edt")
+
+        assertTrue(kept.any { it.contains("Fatal signal") })
+        assertTrue(kept.any { it.contains("*** *** ***") })
+        assertTrue(kept.any { it.contains("onlyTcp=false") })
+        assertTrue(kept.none { it.contains("com.other") })
+    }
+
+    @Test
+    fun tombstoneBlocksFromOtherAppsAreDropped() {
+        val lines = listOf(
+            "12-01 21:59:09.000 F/DEBUG   ( 777): *** *** *** *** *** *** *** *** *** *** *** ***",
+            "12-01 21:59:09.000 F/DEBUG   ( 777): pid: 9999, tid: 9999, name: com.unrelated.app  >>> com.unrelated.app <<<",
+            "12-01 21:59:09.000 F/DEBUG   ( 777): signal 11 (SIGSEGV), code 1",
+            "12-01 21:59:10.000 F/DEBUG   ( 555): *** *** *** *** *** *** *** *** *** *** *** ***",
+            "12-01 21:59:10.000 F/DEBUG   ( 555): pid: 1234, tid: 1234, name: com.v2ray.ang.edt  >>> com.v2ray.ang.edt <<<",
+        )
+
+        val kept = selectCrashBufferLines(lines, "com.v2ray.ang.edt")
+
+        // The other app's tombstone is dropped; ours is kept, header included.
+        assertEquals(2, kept.size)
+        assertTrue(kept.last().contains("name: com.v2ray.ang.edt"))
+        assertTrue(kept.none { it.contains("com.unrelated.app") })
+    }
+
+    @Test
+    fun unrelatedBufferLinesProduceNothing() {
+        val lines = listOf(
+            "12-01 21:59:01.000 I/ActivityManager( 900): Start proc com.other",
+            "12-01 21:59:02.000 I/GoLog   ( 999): chatter from another process",
+        )
+
+        assertTrue(selectCrashBufferLines(lines, "com.v2ray.ang.edt").isEmpty())
+    }
 }

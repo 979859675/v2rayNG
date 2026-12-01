@@ -111,6 +111,7 @@ class CoreTestService : Service() {
 
     private fun handleMeasureStart(message: TestServiceMessage, startId: Int, requestId: String) {
         LogUtil.i(AppConfig.TAG, "CoreTestService starting worker   subscription ${message.subscriptionId}")
+        CrashLogStore.event("test worker: ${message.serverGuids.size} guids onlyTcp=${message.onlyTcp}")
 
         val guidsList = try {
             when {
@@ -173,6 +174,7 @@ class CoreTestService : Service() {
             }
 
             is RealPingEvent.Finish -> {
+                CrashLogStore.event("test worker finished")
                 if (message.subscriptionId.isNotEmpty()) {
                     // Post-test cleanup runs on the service thread; record failures instead of
                     // letting them kill the process after the measurements already finished.

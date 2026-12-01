@@ -47,29 +47,33 @@ class LogcatViewModel(application: Application) : BaseViewModel(application) {
                     }
                 }
             }
-            try {
-                val lst = LinkedHashSet<String>()
-                lst.add("logcat")
-                lst.add("-d")
-                lst.add("-v")
-                lst.add("time")
-                lst.add("-s")
-                lst.add("GoLog,${AppConfig.ANG_PACKAGE},AndroidRuntime,System.err")
-                val process = Runtime.getRuntime().exec(lst.toTypedArray())
-                val allText = process.inputStream.bufferedReader().use { it.readLines() }.reversed()
-
-                logsetsAll.clear()
-                logsetsAll.addAll(allText)
-                // Crash entries outlive the process, so they stay on top of a fresh logcat.
-                logsetsAll.addAll(0, crashEntries)
-                applyFilter()
-            } catch (e: IOException) {
-                LogUtil.e(AppConfig.TAG, "Failed to get logcat", e)
-                logsetsAll.clear()
-                logsetsAll.addAll(crashEntries)
-                applyFilter()
+            // A native crash never reaches the Java handler, so it only exists in this buffer.
+            val systemCrashes = withContext(Dispatchers.IO) {
+                CrashLogStore.readSystemCrashBuffer(app.packageName)
+            }.mapIndexed { index, line ->
+                if (index == 0) "System crash buffer $line" else line
             }
+            val live = readLiveLogcat()
+            logsetsAll.clear()
+            // Newest first: persisted entries, then the system crash buffer, then live logcat.
+            logsetsAll.addAll(crashEntries + systemCrashes + live)
+            applyFilter()
         }
+    }
+
+    private fun readLiveLogcat(): List<String> = try {
+        val lst = LinkedHashSet<String>()
+        lst.add("logcat")
+        lst.add("-d")
+        lst.add("-v")
+        lst.add("time")
+        lst.add("-s")
+        lst.add("GoLog,${AppConfig.ANG_PACKAGE},AndroidRuntime,System.err")
+        val process = Runtime.getRuntime().exec(lst.toTypedArray())
+        process.inputStream.bufferedReader().use { it.readLines() }.reversed()
+    } catch (e: IOException) {
+        LogUtil.e(AppConfig.TAG, "Failed to get logcat", e)
+        emptyList()
     }
 
     fun copyLogcat() {

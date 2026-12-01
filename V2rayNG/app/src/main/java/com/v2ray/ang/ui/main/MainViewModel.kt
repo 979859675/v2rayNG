@@ -1034,6 +1034,7 @@ class MainViewModel(
             )
         }
         val request = testRequests.beginBulk(groupId)
+        CrashLogStore.event("ping test start: ${serverGuids.size} profiles onlyTcp=$onlyTcp")
         // A favorite folder has no subscription index, so the worker must receive exact GUIDs
         // and must not run subscription-level auto-cleanup/sort with a virtual group ID.
         val virtualFolder = isFavoriteGroupId(groupId)
@@ -1082,6 +1083,7 @@ class MainViewModel(
             // race in here: starting one cancels this job first.
             if (ids.isEmpty()) return@launch
             val request = testRequests.beginBulk(groupId, BulkScope.AllGroups)
+            CrashLogStore.event("all-groups test start: ${ids.size} profiles")
             _uiState.update {
                 it.copy(
                     isTesting = true,
@@ -1141,6 +1143,7 @@ class MainViewModel(
 
     private fun onTestsFinished(requestId: String) {
         val request = testRequests.completeBulk(requestId) ?: return
+        CrashLogStore.event("test finished: scope=${request.scope}")
         resetTestStatus()
         viewModelScope.launch(ioDispatcher) {
             try {

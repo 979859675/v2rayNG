@@ -1,6 +1,9 @@
 name: Build APK (Arena)
 
 on:
+  push:
+    branches:
+      - arena/736defd4-v2rayng
   workflow_dispatch:
 
 permissions:
@@ -69,15 +72,29 @@ jobs:
             V2rayNG/gradle/wrapper/gradle-wrapper.properties
 
       - name: Validate unit tests and Kotlin compilation
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           cd V2rayNG
           echo "sdk.dir=$ANDROID_HOME" > local.properties
           chmod +x gradlew
-          ./gradlew :app:testPlaystoreDebugUnitTest \
-            --tests 'com.v2ray.ang.handler.AppNotificationQueueTest' \
-            --tests 'com.v2ray.ang.ui.backup.BackupViewModelLogicTest' \
-            --stacktrace
-          ./gradlew :app:testPlaystoreDebugUnitTest :app:compilePlaystoreDebugKotlin --stacktrace
+          if ./gradlew :app:testPlaystoreDebugUnitTest :app:compilePlaystoreDebugKotlin \
+              --stacktrace --console=plain > /tmp/build.log 2>&1; then
+            tail -n 5 /tmp/build.log
+            exit 0
+          fi
+          echo "Gradle failed; publishing the log tail where the API can read it."
+          tail -n 400 /tmp/build.log > /tmp/tail.log
+          find app/build/test-results -name '*.xml' -print0 2>/dev/null \
+            | xargs -0 grep -l '<failure' 2>/dev/null | head -3 \
+            | xargs -r grep -A 12 '<failure' >> /tmp/tail.log 2>/dev/null || true
+          python3 -c 'import json;open("/tmp/c.json","w").write(json.dumps({"body":"build failure log\n```\n"+open("/tmp/tail.log").read()[-60000:]+"\n```"}))'
+          curl -sS -X POST \
+            -H "Authorization: Bearer $GITHUB_TOKEN" \
+            -H 'Accept: application/vnd.github+json' \
+            --data-binary @/tmp/c.json \
+            "https://api.github.com/repos/$GITHUB_REPOSITORY/commits/$GITHUB_SHA/comments" || true
+          exit 1
 
       - name: Build debug APK
         run: |
