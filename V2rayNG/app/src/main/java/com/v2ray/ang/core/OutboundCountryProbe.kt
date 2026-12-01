@@ -78,10 +78,7 @@ object OutboundCountryProbe {
             }
             controller = probeController
             probeController.startLoop(probeConfig, 0)
-            return SpeedtestManager.getRemoteIPInfo(port)
-                ?.country
-                ?.trim()
-                ?.takeIf { it.isNotEmpty() }
+            return SpeedtestManager.getCountryViaSocksPort(port)
         } catch (error: Exception) {
             LogUtil.e(AppConfig.TAG, "RealPing egress-country probe failed for guid=$guid", error)
             return null
@@ -105,12 +102,15 @@ object OutboundCountryProbe {
         val root = runCatching {
             JsonParser.parseString(speedtestConfigJson).takeIf { it.isJsonObject }?.asJsonObject
         }.getOrNull() ?: return null
+        // SOCKS instead of HTTP: a bare HTTP inbound needs Proxy-Authorization handling on
+        // both sides, and getting it wrong silently routed the request through whatever proxy
+        // Android had configured, so every profile reported the same country.
         val inbound = JsonObject().apply {
             addProperty("tag", PROBE_INBOUND_TAG)
             addProperty("listen", AppConfig.LOOPBACK)
             addProperty("port", port)
-            addProperty("protocol", "http")
-            add("settings", JsonObject())
+            addProperty("protocol", "socks")
+            add("settings", JsonObject().apply { addProperty("auth", "noauth") })
         }
         root.add("inbounds", JsonArray().apply { add(inbound) })
         return JsonUtil.toJson(root)

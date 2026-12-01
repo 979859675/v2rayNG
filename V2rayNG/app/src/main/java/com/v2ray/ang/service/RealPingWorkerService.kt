@@ -43,7 +43,12 @@ internal object RealPingExecutionLimiter {
     }
 }
 
-private data class RealPingMeasurement(val delayMillis: Long, val country: String? = null)
+private data class RealPingMeasurement(
+    val delayMillis: Long,
+    val country: String? = null,
+    /** True when the delay was already emitted, so only the country still needs reporting. */
+    val delayReported: Boolean = false,
+)
 
 /**
  * Worker that runs a batch of real-ping tests independently.
@@ -93,7 +98,17 @@ class RealPingWorkerService(
                         startRealPing(guid)
                     }
                     if (scope.isActive) {
-                        onEvent(RealPingEvent.Result(guid, result.delayMillis, result.country))
+                        // A real-ping result whose delay was already reported only carries the
+                        // country at this point; sending the delay twice would double-count.
+                        if (!result.delayReported || !result.country.isNullOrBlank()) {
+                            onEvent(
+                                RealPingEvent.Result(
+                                    guid,
+                                    result.delayMillis,
+                                    result.country?.takeIf { !result.delayReported },
+                                )
+                            )
+                        }
                     }
                 } catch (error: Throwable) {
                     // Ignoring a probe failure is correct, but an Error (native crash, OOM) is
@@ -169,10 +184,17 @@ class RealPingWorkerService(
             if (delay < 0) {
                 return@run RealPingMeasurement(delay)
             }
+            // Report the delay as soon as it is known. The country probe queues for a slot and
+            // can take tens of seconds on a large batch; holding the result back until then
+            // made a 122-profile run look frozen.
+            val earlyReport = scope.isActive
+            if (earlyReport) {
+                onEvent(RealPingEvent.Result(guid, delay, null))
+            }
             // A successful real connection is probed through the same config to observe the
             // actual egress IP's country; TCPing-only batches never reach this point.
             val country = OutboundCountryProbe.probe(configResult.content, guid)
-            RealPingMeasurement(delay, country)
+            RealPingMeasurement(delay, country, delayReported = earlyReport)
         }
     }
 

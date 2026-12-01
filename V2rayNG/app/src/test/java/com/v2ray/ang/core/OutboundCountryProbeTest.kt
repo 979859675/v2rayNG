@@ -15,7 +15,9 @@ class OutboundCountryProbeTest {
     """.trimIndent()
 
     @Test
-    fun `probe config replaces inbounds with a single loopback HTTP inbound`() {
+    fun `probe config replaces inbounds with a single loopback SOCKS inbound`() {
+        // SOCKS rather than HTTP: an unauthenticated HTTP inbound let the probe request escape
+        // through the system proxy, so every profile reported the same country.
         val json = JsonParser.parseString(
             requireNotNull(OutboundCountryProbe.buildProbeConfig(speedtestConfig, 20812))
         ).asJsonObject
@@ -24,9 +26,10 @@ class OutboundCountryProbeTest {
         assertEquals(1, inbounds.size())
         val inbound = inbounds[0].asJsonObject
         assertEquals("real-ping-country-probe", inbound["tag"].asString)
-        assertEquals("http", inbound["protocol"].asString)
+        assertEquals("socks", inbound["protocol"].asString)
         assertEquals("127.0.0.1", inbound["listen"].asString)
         assertEquals(20812, inbound["port"].asInt)
+        assertEquals("noauth", inbound.getAsJsonObject("settings")["auth"].asString)
 
         // Only the inbound changes: the probe must still use this config's real outbound/routing.
         assertEquals("proxy", json.getAsJsonArray("outbounds")[0].asJsonObject["tag"].asString)
