@@ -10,10 +10,6 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.setValue
-import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.lifecycleScope
 import com.v2ray.ang.AngApplication
 import com.v2ray.ang.AppConfig
@@ -33,7 +29,6 @@ import com.v2ray.ang.ui.AboutActivity
 import com.v2ray.ang.ui.backup.BackupActivity
 import com.v2ray.ang.ui.base.HelperBaseComponentActivity
 import com.v2ray.ang.ui.checkupdate.CheckUpdateActivity
-import com.v2ray.ang.ui.compose.ConfirmDialog
 import com.v2ray.ang.ui.logcat.LogcatActivity
 import com.v2ray.ang.ui.perappproxy.PerAppProxyActivity
 import com.v2ray.ang.ui.routing.RoutingSettingActivity
@@ -53,7 +48,6 @@ import com.v2ray.ang.ui.server.ServerWireguardActivity
 import com.v2ray.ang.ui.settings.SettingsActivity
 import com.v2ray.ang.ui.subscription.SubSettingActivity
 import com.v2ray.ang.ui.userasset.UserAssetActivity
-import com.v2ray.ang.util.CrashLogStore
 import com.v2ray.ang.util.LogUtil
 import com.v2ray.ang.util.Utils
 import kotlinx.coroutines.Dispatchers
@@ -63,8 +57,6 @@ import kotlinx.coroutines.withContext
 abstract class BaseMainActivity : HelperBaseComponentActivity() {
 
     private var forwardingToTv = false
-    // A previous run ended in a crash; offered once per stored entry.
-    private var unreportedCrash by mutableStateOf(false)
     // Only the existing launcher entry resolves the device type. The TV activity never routes again.
     protected open fun televisionDestination(): Intent? = null
 
@@ -118,34 +110,6 @@ abstract class BaseMainActivity : HelperBaseComponentActivity() {
         checkAndRequestPermission(PermissionType.POST_NOTIFICATIONS) {}
     }
 
-    override fun onStart() {
-        super.onStart()
-        // Also covers a crash while this activity was merely stopped, not destroyed.
-        checkRecordedCrash()
-    }
-
-    /**
-     * A stored crash is invisible until the user opens Logcat, so offer it right after the
-     * restart that follows a crash. The marker makes this happen once per entry.
-     */
-    private fun checkRecordedCrash() {
-        lifecycleScope.launch(Dispatchers.IO) {
-            // Consume eagerly: a short-circuit would leave the flag set and pop the dialog on
-            // the next onStart as well.
-            val abrupt = CrashLogStore.consumedAbruptExit()
-            // A native crash or a kill leaves no Java trace, so a silent restart is itself
-            // evidence worth offering the log for.
-            val pending = CrashLogStore.hasUnreported(this@BaseMainActivity) || abrupt
-            withContext(Dispatchers.Main) {
-                unreportedCrash = pending
-            }
-        }
-    }
-
-    private fun openLogcat() {
-        startActivity(Intent(this, LogcatActivity::class.java))
-    }
-
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         if (intent.getBooleanExtra(AppConfig.EXTRA_REFRESH_AFTER_IMPORT, false)) {
@@ -158,27 +122,6 @@ abstract class BaseMainActivity : HelperBaseComponentActivity() {
         if (forwardingToTv) return
         BackHandler { moveTaskToBack(false) }
         MainContent(mainViewModel, ::handleMainAction, ::navigateTo)
-        if (unreportedCrash) {
-            ConfirmDialog(
-                title = stringResource(R.string.crash_report_title),
-                message = stringResource(R.string.crash_report_message),
-                confirmText = stringResource(R.string.crash_report_view),
-                onConfirm = {
-                    unreportedCrash = false
-                    lifecycleScope.launch(Dispatchers.IO) {
-                        CrashLogStore.markReported(this@BaseMainActivity)
-                    }
-                    openLogcat()
-                },
-                onDismiss = {
-                    unreportedCrash = false
-                    // Dismissing still counts as reported; otherwise it would reappear forever.
-                    lifecycleScope.launch(Dispatchers.IO) {
-                        CrashLogStore.markReported(this@BaseMainActivity)
-                    }
-                }
-            )
-        }
     }
 
     @Composable

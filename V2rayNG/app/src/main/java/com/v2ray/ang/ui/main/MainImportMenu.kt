@@ -41,29 +41,6 @@ enum class MainMoreMenuAction(@StringRes val labelRes: Int) {
     FavoriteFolders(R.string.favorite_folders)
 }
 
-/**
- * Bulk menu entries that can run against the selected group or the whole library.
- * Returning null marks menu entries that keep a single fixed scope.
- */
-internal fun MainMoreMenuAction.toBulkAction(scope: BulkScope): MainAction? = when (this) {
-    MainMoreMenuAction.DeleteAll -> MainAction.RemoveAllServers(scope)
-    MainMoreMenuAction.DeleteDuplicate -> MainAction.RemoveDuplicateServers(scope)
-    MainMoreMenuAction.DeleteInvalid -> MainAction.RemoveInvalidServers(scope)
-    MainMoreMenuAction.SortByTestResults -> MainAction.SortByTestResults(scope)
-    MainMoreMenuAction.TestAll -> MainAction.TestAllServers(scope)
-    MainMoreMenuAction.TestAllRealPing -> MainAction.TestRealAllServers(scope)
-    else -> null
-}
-
-/** Destructive entries need the scope picker to carry the confirmation itself. */
-internal fun MainMoreMenuAction.isDestructiveBulkAction(): Boolean = when (this) {
-    MainMoreMenuAction.DeleteAll,
-    MainMoreMenuAction.DeleteDuplicate,
-    MainMoreMenuAction.DeleteInvalid -> true
-
-    else -> false
-}
-
 internal enum class ServerMenuAction(
     @StringRes val labelRes: Int,
     val isShareAction: Boolean,

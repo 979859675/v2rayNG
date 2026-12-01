@@ -5,7 +5,6 @@ import androidx.lifecycle.viewModelScope
 import com.v2ray.ang.AppConfig
 import com.v2ray.ang.R
 import com.v2ray.ang.ui.base.BaseViewModel
-import com.v2ray.ang.util.CrashLogStore
 import com.v2ray.ang.util.LogUtil
 import com.v2ray.ang.util.Utils
 import kotlinx.coroutines.Dispatchers
@@ -16,7 +15,6 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
-import kotlinx.coroutines.withContext
 import java.io.IOException
 
 class LogcatViewModel(application: Application) : BaseViewModel(application) {
@@ -32,54 +30,24 @@ class LogcatViewModel(application: Application) : BaseViewModel(application) {
 
     fun loadLogcat() {
         launchLoading {
-            // Read the persisted crash file off the main thread; the newest entries go on top.
-            val crashEntries = withContext(Dispatchers.IO) {
-                CrashLogStore.readEntries(app)
-            }.flatMap { entry ->
-                val lines = entry.lineSequence().filter { it.isNotBlank() }.toList()
-                // A fatal entry marks a run that died; the rest were caught and recorded.
-                val fatal = lines.any { it == "fatal: true" }
-                lines.mapIndexed { index, line ->
-                    when {
-                        index > 0 -> line
-                        fatal -> "Crash log (app closed) ${line.removePrefix("=== crash").trim()}"
-                        else -> "Crash log (handled) ${line.removePrefix("=== crash").trim()}"
-                    }
-                }
-            }
-            // A native crash never reaches the Java handler, so it only exists in this buffer.
-            val systemCrashes = withContext(Dispatchers.IO) {
-                CrashLogStore.readSystemCrashBuffer(app.packageName)
-            }.mapIndexed { index, line ->
-                if (index == 0) "System crash buffer $line" else line
-            }
-            // The activity trail is the only record when a native crash rotated logcat away.
-            val trace = withContext(Dispatchers.IO) {
-                CrashLogStore.readTrace(app)
-            }.asReversed().mapIndexed { index, line ->
-                if (index == 0) "Activity trail (newest first) $line" else line
-            }
-            val live = readLiveLogcat()
-            logsetsAll.clear()
-            // Newest first: stored crashes, system crash buffer, activity trail, then live logcat.
-            logsetsAll.addAll(crashEntries + systemCrashes + trace + live)
-            applyFilter()
-        }
-    }
+            try {
+                val lst = LinkedHashSet<String>()
+                lst.add("logcat")
+                lst.add("-d")
+                lst.add("-v")
+                lst.add("time")
+                lst.add("-s")
+                lst.add("GoLog,${AppConfig.ANG_PACKAGE},AndroidRuntime,System.err")
+                val process = Runtime.getRuntime().exec(lst.toTypedArray())
+                val allText = process.inputStream.bufferedReader().use { it.readLines() }.reversed()
 
-    private fun readLiveLogcat(): List<String> = try {
-        val lst = LinkedHashSet<String>()
-        lst.add("logcat")
-        lst.add("-d")
-        lst.add("-v")
-        lst.add("time")
-        lst.add("-s")
-        lst.add("GoLog,${AppConfig.ANG_PACKAGE},AndroidRuntime,System.err")
-        val process = Runtime.getRuntime().exec(lst.toTypedArray())
-        process.inputStream.bufferedReader().use { it.readLines() }.reversed()
-    } catch (e: IOException) {
-        LogUtil.e(AppConfig.TAG, "Failed to get logcat", e)
-        emptyList()
+                logsetsAll.clear()
+                logsetsAll.addAll(allText)
+                applyFilter()
+            } catch (e: IOException) {
+                LogUtil.e(AppConfig.TAG, "Failed to get logcat", e)
+            }
+        }
     }
 
     fun copyLogcat() {
@@ -97,8 +65,6 @@ class LogcatViewModel(application: Application) : BaseViewModel(application) {
             process.waitFor()
 
             logsetsAll.clear()
-            // Clearing logcat must also drop the persisted crash entries, or they reappear.
-            CrashLogStore.clear(app)
             _filteredLogs.value = emptyList()
         } catch (e: IOException) {
             LogUtil.e(AppConfig.TAG, "Failed to clear logcat", e)

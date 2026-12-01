@@ -46,6 +46,7 @@
     <string name="menu_item_import_config_manually_wireguard">[WireGuard] যোগ করুন</string>
     <string name="menu_item_import_config_manually_hysteria2">[Hysteria2] যোগ করুন</string>
     <string name="menu_item_import_config_manually_masque">[MASQUE] যোগ করুন</string>
+    <string name="confirm_delete_visible_profiles">আপনি কি বর্তমানে প্রদর্শিত সব প্রোফাইল মুছে ফেলতে চান?</string>
     <string name="confirm_delete_duplicate_profiles">আপনি কি বর্তমানে প্রদর্শিত সব সদৃশ প্রোফাইল মুছে ফেলতে চান?</string>
     <string name="confirm_delete_invalid_profiles">প্রথমে প্রোফাইলগুলো পরীক্ষা করুন। আপনি কি বর্তমানে প্রদর্শিত সব অবৈধ প্রোফাইল মুছে ফেলতে চান?</string>
     <string name="confirm_delete_profile">আপনি কি এই প্রোফাইলটি মুছে ফেলতে চান?</string>
@@ -203,7 +204,7 @@
     <string name="title_pref_auto_remove_invalid_after_test">পরীক্ষার পর অবৈধ কনফিগ স্বয়ংক্রিয়ভাবে মুছুন</string>
     <string name="summary_pref_auto_remove_invalid_after_test">পরীক্ষার ফল সঠিক নাও হতে পারে; মুছে ফেলা কনফিগ ফেরত আনা যাবে না।</string>
     <string name="title_pref_auto_sort_after_test">পরীক্ষার পর স্বয়ংক্রিয়ভাবে সাজান</string>
-    <string name="summary_pref_auto_sort_after_test">প্রতিটি পরীক্ষার পরে তালিকা দ্রুততম থেকে সাজানো হয়। ব্যর্থ ও অপরীক্ষিত প্রোফাইল শেষে থাকে।</string>
+    <string name="summary_pref_auto_sort_after_test">পরীক্ষার ফল সঠিক নাও হতে পারে;</string>
 
     <string name="title_mux_settings">Mux সেটিংস</string>
     <string name="title_pref_mux_enabled">Mux সক্রিয় করুন</string>
@@ -345,16 +346,9 @@
     <string name="logcat_copy">কপি করুন</string>
     <string name="logcat_clear">পরিষ্কার করুন</string>
     <string name="logcat_share">লগ শেয়ার করুন</string>
-    <string name="crash_report_title">ক্র্যাশ রিপোর্ট</string>
-    <string name="crash_report_message">অ্যাপটি গতবার অপ্রত্যাশিতভাবে বন্ধ হয়ে গেছে। ক্র্যাশ লগ দেখতে চান?</string>
-    <string name="crash_report_view">লগ দেখুন</string>
     <string name="title_service_restart">সার্ভিস পুনরায় চালু করুন</string>
     <string name="title_del_all_config">সব কনফিগারেশন মুছে ফেলুন</string>
     <string name="title_del_duplicate_config">ডুপ্লিকেট কনফিগারেশন মুছে ফেলুন</string>
-    <string name="bulk_action_scope_title">প্রয়োগের পরিসর বেছে নিন</string>
-    <string name="bulk_scope_current_group">বর্তমান গ্রুপ · %1$s (%2$d)</string>
-    <string name="bulk_scope_all_groups">সব গ্রুপ · সব সাবস্ক্রিপশন ও স্থানীয় কনফিগ (%1$d)</string>
-    <string name="bulk_scope_delete_note">এই কাজটি ফিরিয়ে আনা যাবে না।</string>
     <string name="title_del_invalid_config">অবৈধ কনফিগারেশন মুছে ফেলুন (প্রথমে পরীক্ষা করুন)</string>
     <string name="title_export_all">কনফিগারেশন ক্লিপবোর্ডে রপ্তানি করুন</string>
     <string name="title_sub_setting">সাবস্ক্রিপশন</string>

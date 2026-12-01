@@ -16,8 +16,6 @@ class OutboundCountryProbeTest {
 
     @Test
     fun `probe config replaces inbounds with a single loopback HTTP inbound`() {
-        // HTTP with empty settings is what the working build shipped, and it is what the
-        // OkHttp request in SpeedtestManager.getRemoteIPInfo expects.
         val json = JsonParser.parseString(
             requireNotNull(OutboundCountryProbe.buildProbeConfig(speedtestConfig, 20812))
         ).asJsonObject
@@ -29,7 +27,6 @@ class OutboundCountryProbeTest {
         assertEquals("http", inbound["protocol"].asString)
         assertEquals("127.0.0.1", inbound["listen"].asString)
         assertEquals(20812, inbound["port"].asInt)
-        assertEquals(0, inbound.getAsJsonObject("settings").size())
 
         // Only the inbound changes: the probe must still use this config's real outbound/routing.
         assertEquals("proxy", json.getAsJsonArray("outbounds")[0].asJsonObject["tag"].asString)

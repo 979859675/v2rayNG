@@ -21,7 +21,6 @@ import com.v2ray.ang.extension.delay
 import com.v2ray.ang.extension.isComplexType
 import com.v2ray.ang.extension.matchesPattern
 import com.v2ray.ang.ui.base.BaseViewModel
-import com.v2ray.ang.util.CrashLogStore
 import com.v2ray.ang.util.LogUtil
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
@@ -38,7 +37,6 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
-import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -65,56 +63,6 @@ internal fun applyTestDelayResults(
         server.copy(testDelayMillis = update.delayMillis, testCountry = update.country)
     }
 }
-
-/**
- * Subscription-level writes must skip virtual favorite folders, whose IDs are not storage keys.
- * The default subscription is always included because it owns local profiles; the "All" tab
- * hides it unless its display preference is on, so it cannot be derived from the tabs alone.
- */
-internal fun storageGroupIdsForBulkAction(uiGroups: List<GroupMapItem>): List<String> {
-    val ids = uiGroups.asSequence()
-        .map { it.id }
-        .filter { it.isNotEmpty() && !isFavoriteGroupId(it) }
-        .distinct()
-        .toMutableList()
-    // The default subscription holds local profiles; the "All" tab hides it unless enabled.
-    ids += AppConfig.DEFAULT_SUBSCRIPTION_ID
-    return ids
-}
-
-/**
- * GUIDs removed by the duplicate scan. Simple connection profiles are compared by their
- * connection identity, so a profile repeated in two subscriptions collapses to one survivor;
- * complex profiles (policy groups, proxy chains, custom configs) are never treated as duplicates.
- */
-internal fun duplicateServerGuids(servers: List<ServersCache>): List<String> {
-    val seen = HashSet<ProfileItem>()
-    val duplicates = ArrayList<String>()
-    servers.forEach { server ->
-        val profile = server.profile
-        if (!profile.configType.isComplexType()) {
-            if (!seen.add(profile.duplicateIdentity())) duplicates += server.guid
-        }
-    }
-    return duplicates
-}
-
-/**
- * GUID order for an all-groups run. The worker gets exact GUIDs, so a renamed or removed
- * subscription cannot make it fall back to a stale or partial index, and a profile listed in
- * two groups is tested once.
- */
-internal fun allGroupsTestGuids(groups: List<List<String>>): List<String> =
-    groups.flatten().distinct()
-
-/** Test runs start from a clean slate so a stale country never outlives its measurement. */
-internal fun clearTestResult(server: ServersCache): ServersCache =
-    if (server.testDelayMillis == 0L && server.testCountry == null) server
-    else server.copy(testDelayMillis = 0L, testCountry = null)
-
-internal fun clearTestResult(row: ServerRowUiModel): ServerRowUiModel =
-    if (row.testDelayMillis == 0L && row.testCountry == null) row
-    else row.copy(testDelayMillis = 0L, testCountry = null)
 
 internal fun applyTestDelayResultsToRows(
     rows: List<ServerRowUiModel>,
@@ -167,7 +115,6 @@ class MainViewModel(
     private var selectedGroupLoadJob: Job? = null
     private var reloadJob: Job? = null
     private var testResultFlushJob: Job? = null
-    private var testHeartbeatJob: Job? = null
     private val pendingTestResults = linkedMapOf<String, Long>()
 
     private val testRequests = MainTestRequests()
@@ -282,64 +229,19 @@ class MainViewModel(
         val updates = drained.mapValues { (guid, delayMillis) ->
             TestResultUpdate(delayMillis, countries[guid])
         }
-        val targetGroupIds = when (request.scope) {
-            BulkScope.CurrentGroup -> listOf(request.groupId)
-            // All-groups results arrive from one worker, so every rendered group must be patched,
-            // not just the group the menu was opened from.
-            BulkScope.AllGroups -> cacheMutex.withLock {
-                (groupDataCache.keys + groupUiFlows.keys).distinct()
-            }
-        }
-        // Only groups that actually hold one of the drained profiles are rebuilt. An all-groups
-        // run drains a few results every 500 ms, and rebuilding every cached group on each tick
-        // made a large library do far more work than the test did.
-        val changedGroupIds = withContext(ioDispatcher) {
-            val guids = updates.keys
-            targetGroupIds.filter { groupId ->
-                sourceGuidList(groupId).any { it in guids }
-            }
-        }
-        if (changedGroupIds.isEmpty()) return
         cacheMutex.withLock {
-            changedGroupIds.forEach { groupId ->
-                groupDataCache[groupId]?.let { cached ->
-                    groupDataCache[groupId] = applyTestDelayResults(cached, updates)
-                }
+            groupDataCache[request.groupId]?.let { cached ->
+                groupDataCache[request.groupId] = applyTestDelayResults(cached, updates)
             }
         }
         if (testRequests.bulk?.id != request.id) return
-        changedGroupIds.forEach { groupId ->
-            mutableServerGroupState(groupId).update { current ->
-                current.copy(
-                    servers = applyTestDelayResults(current.servers, updates),
-                    rows = applyTestDelayResultsToRows(current.rows, updates),
-                )
-            }
+        mutableServerGroupState(request.groupId).update { current ->
+            current.copy(
+                servers = applyTestDelayResults(current.servers, updates),
+                rows = applyTestDelayResultsToRows(current.rows, updates),
+            )
         }
     }
-
-    /**
-     * Records that the UI process is still alive while a batch runs.
-     *
-     * A killed main process left nothing between "test start" and "test finished", so a crash
-     * during a batch could not be placed in time. This also fires when no result arrives, which
-     * is exactly the stalled case worth catching.
-     */
-    private fun startTestHeartbeat() {
-        testHeartbeatJob?.cancel()
-        testHeartbeatJob = viewModelScope.launch {
-            while (isActive && testRequests.bulk != null) {
-                delay(TEST_HEARTBEAT_INTERVAL_MS)
-                if (testRequests.bulk == null) break
-                CrashLogStore.event(
-                    "ui alive during test: ${testRequests.bulk?.scope} pending=${pendingTestResults.size}"
-                )
-            }
-        }
-    }
-
-    /** Persisted guid order for [groupId], including favorite folders. */
-    private fun sourceGuidList(groupId: String): List<String> = dataSource.getServerGuidList(groupId)
 
     internal fun formatStatus(status: MainStatus): String = when (status) {
         MainStatus.Disconnected -> dataSource.getString(R.string.connection_not_connected)
@@ -394,32 +296,18 @@ class MainViewModel(
     private fun currentServers(): List<ServersCache> =
         mutableServerGroupState(uiState.value.selectedGroupId).value.servers
 
-    /**
-     * Counts for the scope picker. The all-groups count reads storage so it stays correct for
-     * groups that were never opened, and it includes local profiles that no tab exposes.
-     */
-    internal suspend fun computeBulkScopeCounts(): BulkScopeCounts = withContext(ioDispatcher) {
-        BulkScopeCounts(
-            currentGroup = currentServers().size,
-            allGroups = allGroupsTestGuids(
-                storageGroupIdsForBulkAction(uiState.value.groups)
-                    .map { dataSource.getServerGuidList(it) }
-            ).size
-        )
-    }
-
     // ---------- Action handler ----------
     fun onAction(action: MainAction) {
         when (action) {
             MainAction.Initialize -> initialize()
             MainAction.RefreshGroups -> setupGroupTab(forceRefresh = true)
-            is MainAction.TestAllServers -> testAllRealPing(true, action.scope)
-            is MainAction.TestRealAllServers -> testAllRealPing(false, action.scope)
+            MainAction.TestAllServers -> testAllRealPing(true)
+            MainAction.TestRealAllServers -> testAllRealPing()
             MainAction.CancelTesting -> cancelAllPing()
-            is MainAction.RemoveAllServers -> removeAllServerAsync(action.scope)
-            is MainAction.RemoveDuplicateServers -> removeDuplicateServerAsync(action.scope)
-            is MainAction.RemoveInvalidServers -> removeInvalidServerAsync(action.scope)
-            is MainAction.SortByTestResults -> sortByTestResultsAsync(action.scope)
+            MainAction.RemoveAllServers -> removeAllServerAsync()
+            MainAction.RemoveDuplicateServers -> removeDuplicateServerAsync()
+            MainAction.RemoveInvalidServers -> removeInvalidServerAsync()
+            MainAction.SortByTestResults -> sortByTestResultsAsync()
             MainAction.UpdateSubscriptions -> importConfigViaSub(storageGroupId(uiState.value.selectedGroupId))
             is MainAction.UpdateGroupSubscription -> importConfigViaSub(storageGroupId(action.groupId))
             MainAction.ExportAll -> exportAllAsync()
@@ -790,22 +678,21 @@ class MainViewModel(
         }
     }
 
-    private fun removeAllServerAsync(scope: BulkScope) {
+    private fun removeAllServerAsync() {
         launchLoading {
             withContext(ioDispatcher) {
                 try {
                     val count =
-                        if (scope == BulkScope.CurrentGroup &&
-                            uiState.value.selectedGroupId.isEmpty() &&
-                            uiState.value.searchQuery.isEmpty()
-                        ) {
+                        if (uiState.value.selectedGroupId.isEmpty() && uiState.value.searchQuery.isEmpty()) {
                             dataSource.removeAllServer()
                         } else {
-                            val guids = bulkTargetGuids(scope)
+                            val guids = currentServers().map { it.guid }
                             guids.forEach { dataSource.removeServer(it) }
                             guids.size
                         }
-                    cacheMutex.withLock { groupDataCache.clear() }
+                    viewModelScope.launch(ioDispatcher) {
+                        cacheMutex.withLock { groupDataCache.clear() }
+                    }
                     setupGroupTab(forceRefresh = true)
                     toast(dataSource.getString(R.string.title_del_config_count, count))
                 } catch (cancelled: CancellationException) {
@@ -818,33 +705,20 @@ class MainViewModel(
         }
     }
 
-    /**
-     * GUIDs a bulk action may touch. A visible group is already filtered by search, so the
-     * current scope deletes what the user sees; the all-groups scope always reads full storage.
-     */
-    private suspend fun bulkTargetGuids(scope: BulkScope): List<String> = when (scope) {
-        BulkScope.CurrentGroup -> currentServers().map { it.guid }
-        BulkScope.AllGroups -> withContext(ioDispatcher) {
-            storageGroupIdsForBulkAction(uiState.value.groups)
-                .flatMap { dataSource.getServerGuidList(it) }
-                .distinct()
-        }
-    }
-
-    private fun removeDuplicateServerAsync(scope: BulkScope) {
+    private fun removeDuplicateServerAsync() {
         launchLoading {
             withContext(ioDispatcher) {
                 try {
-                    val servers = when (scope) {
-                        BulkScope.CurrentGroup -> currentServers()
-                        // Scanning group by group keeps the first copy of each identity, so the
-                        // survivor stays in the subscription that owns it first.
-                        BulkScope.AllGroups -> storageGroupIdsForBulkAction(uiState.value.groups)
-                            .flatMap { loadGroup(it) }
+                    val seen = HashSet<ProfileItem>()
+                    val duplicates = ArrayList<String>()
+                    currentServers().forEach { server ->
+                        val profile = server.profile
+                        if (!profile.configType.isComplexType()) {
+                            val identity = profile.duplicateIdentity()
+                            if (!seen.add(identity)) duplicates += server.guid
+                        }
                     }
-                    val duplicates = duplicateServerGuids(servers)
                     duplicates.forEach { dataSource.removeServer(it) }
-                    cacheMutex.withLock { groupDataCache.clear() }
                     setupGroupTab(forceRefresh = true)
                     toast(dataSource.getString(R.string.title_del_duplicate_config_count, duplicates.size))
                 } catch (cancelled: CancellationException) {
@@ -857,13 +731,15 @@ class MainViewModel(
         }
     }
 
-    private fun removeInvalidServerAsync(scope: BulkScope) {
+    private fun removeInvalidServerAsync() {
         launchLoading {
             withContext(ioDispatcher) {
                 try {
-                    val count = removeInvalidServerInternal(scope)
-                    cacheMutex.withLock { groupDataCache.clear() }
-                    setupGroupTab(forceRefresh = true)
+                    val count = removeInvalidServerInternal()
+                    viewModelScope.launch(ioDispatcher) {
+                        cacheMutex.withLock { groupDataCache.clear() }
+                        setupGroupTab(forceRefresh = true)
+                    }
                     toast(dataSource.getString(R.string.title_del_config_count, count))
                 } catch (cancelled: CancellationException) {
                     throw cancelled
@@ -875,11 +751,7 @@ class MainViewModel(
         }
     }
 
-    private fun removeInvalidServerInternal(scope: BulkScope): Int {
-        if (scope == BulkScope.AllGroups) {
-            return storageGroupIdsForBulkAction(uiState.value.groups)
-                .sumOf { dataSource.removeInvalidServersInGroup(it) }
-        }
+    private fun removeInvalidServerInternal(): Int {
         val visibleServersOnly =
             uiState.value.selectedGroupId.isNotEmpty() || uiState.value.searchQuery.isNotBlank()
         return if (visibleServersOnly) {
@@ -891,11 +763,11 @@ class MainViewModel(
         }
     }
 
-    private fun sortByTestResultsAsync(scope: BulkScope) {
+    private fun sortByTestResultsAsync() {
         launchLoading {
             withContext(ioDispatcher) {
                 try {
-                    sortByTestResultsInternal(scope)
+                    sortByTestResultsInternal()
                     cacheMutex.withLock { groupDataCache.clear() }
                     setupGroupTab(forceRefresh = true)
                 } catch (cancelled: CancellationException) {
@@ -908,21 +780,13 @@ class MainViewModel(
         }
     }
 
-    private fun sortByTestResultsInternal(scope: BulkScope) {
-        val state = uiState.value
-        // Favorite folders hold their order in the folder payload, so they must go through the
-        // group-level API; asking for a subscription list would silently skip them.
-        val groups = when {
-            scope == BulkScope.AllGroups -> state.groups.map { it.id }.filter { it.isNotEmpty() }
-            else -> listOf(state.selectedGroupId)
+    private fun sortByTestResultsInternal() {
+        val subs = if (storageGroupId(uiState.value.selectedGroupId).isEmpty()) {
+            dataSource.getSubsList()
+        } else {
+            listOf(storageGroupId(uiState.value.selectedGroupId))
         }
-        groups.forEach { groupId ->
-            when {
-                isFavoriteGroupId(groupId) -> dataSource.sortGroupByTestResults(groupId)
-                groupId.isEmpty() -> dataSource.getSubsList().forEach { dataSource.sortByTestResultsForSub(it) }
-                else -> dataSource.sortGroupByTestResults(groupId)
-            }
-        }
+        subs.forEach { dataSource.sortByTestResultsForSub(it) }
     }
 
     fun subscriptionIdChanged(id: String) {
@@ -1035,8 +899,6 @@ class MainViewModel(
     fun cancelAllPing() {
         bulkTestJob?.cancel()
         bulkTestJob = null
-        testHeartbeatJob?.cancel()
-        testHeartbeatJob = null
         testRequests.cancelBulk()
         testRequests.invalidateCurrent()
         cancelPendingTestResults()
@@ -1054,13 +916,9 @@ class MainViewModel(
         }
     }
 
-    fun testAllRealPing(onlyTcp: Boolean = false, scope: BulkScope = BulkScope.CurrentGroup) {
+    fun testAllRealPing(onlyTcp: Boolean = false) {
         cancelAllPing()
         val groupId = uiState.value.selectedGroupId
-        if (scope == BulkScope.AllGroups) {
-            startAllGroupsRealPing(onlyTcp)
-            return
-        }
         val servers = currentServers()
         if (servers.isEmpty()) {
             return
@@ -1079,8 +937,6 @@ class MainViewModel(
             )
         }
         val request = testRequests.beginBulk(groupId)
-        CrashLogStore.event("ping test start: ${serverGuids.size} profiles onlyTcp=$onlyTcp")
-        startTestHeartbeat()
         // A favorite folder has no subscription index, so the worker must receive exact GUIDs
         // and must not run subscription-level auto-cleanup/sort with a virtual group ID.
         val virtualFolder = isFavoriteGroupId(groupId)
@@ -1113,69 +969,6 @@ class MainViewModel(
         }
     }
 
-    /**
-     * Tests every subscription plus local profiles. The worker receives exact GUIDs because
-     * subscription-level auto-cleanup would silently skip the default subscription, and the
-     * requested auto-clean/auto-sort preferences are applied here once for every group.
-     */
-    private fun startAllGroupsRealPing(onlyTcp: Boolean) {
-        val groupId = uiState.value.selectedGroupId
-        val groupIds = storageGroupIdsForBulkAction(uiState.value.groups)
-        bulkTestJob = viewModelScope.launch {
-            val ids = withContext(ioDispatcher) {
-                allGroupsTestGuids(groupIds.map { dataSource.getServerGuidList(it) })
-            }
-            // An empty library must not enter the testing state at all. A newer test cannot
-            // race in here: starting one cancels this job first.
-            if (ids.isEmpty()) return@launch
-            val request = testRequests.beginBulk(groupId, BulkScope.AllGroups)
-            CrashLogStore.event("all-groups test start: ${ids.size} profiles")
-            startTestHeartbeat()
-            _uiState.update {
-                it.copy(
-                    isTesting = true,
-                    status = MainStatus.Testing
-                )
-            }
-            try {
-                withContext(ioDispatcher) {
-                    dataSource.clearAllTestDelayResults(ids)
-                    cacheMutex.withLock {
-                        groupDataCache.keys.toList().forEach { cachedGroupId ->
-                            groupDataCache[cachedGroupId]?.let { cached ->
-                                groupDataCache[cachedGroupId] = cached.map { clearTestResult(it) }
-                            }
-                        }
-                    }
-                }
-            } catch (cancelled: CancellationException) {
-                throw cancelled
-            } catch (error: Exception) {
-                // A crash report for a test that dies before any result arrives.
-                CrashLogStore.record(app, "all-groups test start", error)
-                toastError(R.string.toast_failure)
-                testRequests.completeBulk(request.id)
-                resetTestStatus()
-                return@launch
-            }
-            mutableServerGroupState(groupId).update { current ->
-                current.copy(
-                    servers = current.servers.map { clearTestResult(it) },
-                    rows = current.rows.map { clearTestResult(it) },
-                )
-            }
-            dataSource.sendMsg2TestService(
-                TestServiceMessage(
-                    key = AppConfig.MSG_MEASURE_CONFIG_START,
-                    subscriptionId = "",
-                    serverGuids = ids,
-                    onlyTcp = onlyTcp
-                ),
-                request.id
-            )
-        }
-    }
-
     private fun cancelPendingTestResults() {
         testResultFlushJob?.cancel()
         testResultFlushJob = null
@@ -1189,64 +982,12 @@ class MainViewModel(
     }
 
     private fun onTestsFinished(requestId: String) {
-        val request = testRequests.completeBulk(requestId) ?: return
-        testHeartbeatJob?.cancel()
-        testHeartbeatJob = null
-        CrashLogStore.event("test finished: scope=${request.scope}")
+        if (testRequests.completeBulk(requestId) == null) return
         resetTestStatus()
-        // Capture where the user is looking before the list is reordered, so the profile they
-        // were watching can be scrolled back into view instead of jumping to the top.
-        val keepVisible = _uiState.value.selectedGuid?.let { LocateTarget(request.groupId, it) }
         viewModelScope.launch(ioDispatcher) {
-            try {
-                if (dataSource.getAutoRemoveInvalidAfterTest()) {
-                    removeInvalidAfterTest(request)
-                }
-                if (dataSource.getAutoSortAfterTest()) {
-                    sortAfterTest(request)
-                }
-                cacheMutex.withLock { groupDataCache.clear() }
-                reloadAllGroups(_uiState.value.groups.map { it.id })
-                if (keepVisible != null) {
-                    _uiState.update { it.copy(locateTarget = keepVisible) }
-                }
-            } catch (cancelled: CancellationException) {
-                throw cancelled
-            } catch (error: Exception) {
-                // Auto-clean/sort and the reload happen right after a test; a failure here used
-                // to disappear into logcat, which a killed process cannot keep.
-                CrashLogStore.record(app, "post-test cleanup", error)
-                toastError(R.string.toast_failure)
-            }
+            cacheMutex.withLock { groupDataCache.clear() }
+            reloadAllGroups(_uiState.value.groups.map { it.id })
         }
-    }
-
-    private fun removeInvalidAfterTest(request: MainTestRequests.Bulk) {
-        if (request.scope == BulkScope.AllGroups) {
-            storageGroupIdsForBulkAction(uiState.value.groups)
-                .forEach { dataSource.removeInvalidServersInGroup(it) }
-            return
-        }
-        dataSource.removeInvalidServersInGroup(storageGroupId(request.groupId))
-    }
-
-    /**
-     * Reorders whatever the finished run measured.
-     *
-     * The test service used to sort per subscription while it ran, which silently skipped local
-     * profiles, the "all groups" tab and favorite folders. Working from the request scope here
-     * gives single-group and all-groups runs the same behaviour, including folders.
-     */
-    private fun sortAfterTest(request: MainTestRequests.Bulk) {
-        if (request.scope == BulkScope.AllGroups) {
-            // The "all groups" tab has no stored order, so every group it draws is sorted.
-            uiState.value.groups
-                .map { it.id }
-                .filter { it.isNotEmpty() }
-                .forEach { dataSource.sortGroupByTestResults(it) }
-            return
-        }
-        dataSource.sortGroupByTestResults(request.groupId)
     }
 
     fun triggerLocateSelectedServer() {
@@ -1309,7 +1050,5 @@ class MainViewModel(
     private companion object {
         const val SEARCH_QUERY_KEY = "main_search_query"
         const val TEST_RESULT_FLUSH_INTERVAL_MS = 500L
-        /** How often a running batch proves the UI process is still alive. */
-        private const val TEST_HEARTBEAT_INTERVAL_MS = 5_000L
     }
 }

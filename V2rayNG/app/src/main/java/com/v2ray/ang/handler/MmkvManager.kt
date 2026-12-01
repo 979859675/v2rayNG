@@ -515,11 +515,7 @@ object MmkvManager {
         }
         val aff = decodeServerAffiliationInfo(guid) ?: ServerAffiliationInfo()
         aff.testDelayMillis = testResult
-        // A failed or skipped country probe reports null. Writing it through would erase the
-        // country a previous run measured, so keep the known value in that case.
-        if (!testCountry.isNullOrBlank()) {
-            aff.testCountry = testCountry
-        }
+        aff.testCountry = testCountry
         serverAffStorage.encode(guid, JsonUtil.toJson(aff))
     }
 

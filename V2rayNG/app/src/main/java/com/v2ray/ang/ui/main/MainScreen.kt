@@ -30,10 +30,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.v2ray.ang.R
 import com.v2ray.ang.dto.entities.ProfileItem
 import com.v2ray.ang.ui.compose.LocalDarkTheme
 import com.v2ray.ang.ui.compose.QRCodeDialog
@@ -61,17 +59,9 @@ fun MainScreen(
     val scope = rememberCoroutineScope()
     var showSearch by rememberSaveable { mutableStateOf(false) }
     val searchQuery = uiState.searchQuery
-    var bulkScopeMenu by remember { mutableStateOf<MainMoreMenuAction?>(null) }
-    var bulkScopeRequest by remember { mutableStateOf<MainMoreMenuAction?>(null) }
-    var bulkScopeCounts by remember { mutableStateOf(BulkScopeCounts(0, 0)) }
-    // Counts touch storage, so they are read off the main thread before the picker is shown.
-    LaunchedEffect(bulkScopeRequest) {
-        val request = bulkScopeRequest ?: return@LaunchedEffect
-        val counts = mainViewModel.computeBulkScopeCounts()
-        if (bulkScopeRequest != request) return@LaunchedEffect
-        bulkScopeCounts = counts
-        bulkScopeMenu = request
-    }
+    var showDelAllConfirm by remember { mutableStateOf(false) }
+    var showDelDuplicateConfirm by remember { mutableStateOf(false) }
+    var showDelInvalidConfirm by remember { mutableStateOf(false) }
     var showRemoveConfirm by rememberSaveable(stateSaver = ServerDeleteTarget.Saver) {
         mutableStateOf<ServerDeleteTarget?>(null)
     }
@@ -119,35 +109,15 @@ fun MainScreen(
     }
 
     MainDialogs(
-        bulkScope = bulkScopeMenu,
-        bulkScopeActions = bulkScopeMenu?.let { menu ->
-            val groupName = groups.firstOrNull { it.id == uiState.selectedGroupId }?.remarks
-                ?: stringResource(R.string.filter_config_all)
-            bulkScopeActions(
-                counts = bulkScopeCounts,
-                currentGroupLabel = stringResource(
-                    R.string.bulk_scope_current_group,
-                    groupName,
-                    bulkScopeCounts.currentGroup
-                ),
-                allGroupsLabel = stringResource(
-                    R.string.bulk_scope_all_groups,
-                    bulkScopeCounts.allGroups
-                ),
-                destructive = menu.isDestructiveBulkAction(),
-                confirmation = stringResource(R.string.bulk_scope_delete_note)
-            )
-        }.orEmpty(),
-        onDismissBulkScope = {
-            bulkScopeMenu = null
-            bulkScopeRequest = null
-        },
-        onBulkScopeSelected = { selectedScope ->
-            val menu = bulkScopeMenu
-            bulkScopeMenu = null
-            bulkScopeRequest = null
-            menu?.toBulkAction(selectedScope)?.let(onAction)
-        },
+        showDelAllConfirm = showDelAllConfirm,
+        onDismissDelAll = { showDelAllConfirm = false },
+        onConfirmDelAll = { showDelAllConfirm = false; onAction(MainAction.RemoveAllServers) },
+        showDelDuplicateConfirm = showDelDuplicateConfirm,
+        onDismissDelDuplicate = { showDelDuplicateConfirm = false },
+        onConfirmDelDuplicate = { showDelDuplicateConfirm = false; onAction(MainAction.RemoveDuplicateServers) },
+        showDelInvalidConfirm = showDelInvalidConfirm,
+        onDismissDelInvalid = { showDelInvalidConfirm = false },
+        onConfirmDelInvalid = { showDelInvalidConfirm = false; onAction(MainAction.RemoveInvalidServers) },
         showRemoveConfirm = showRemoveConfirm,
         onDismissRemove = { showRemoveConfirm = null },
         onConfirmRemove = { guid -> showRemoveConfirm = null; onAction(MainAction.RemoveServer(guid)) }
@@ -215,15 +185,16 @@ fun MainScreen(
                     onMoreMenuAction = { action ->
                         when (action) {
                             MainMoreMenuAction.RestartService -> onAction(MainAction.RestartService)
+                            MainMoreMenuAction.DeleteAll -> showDelAllConfirm = true
+                            MainMoreMenuAction.DeleteDuplicate -> showDelDuplicateConfirm = true
+                            MainMoreMenuAction.DeleteInvalid -> showDelInvalidConfirm = true
                             MainMoreMenuAction.ExportAll -> onAction(MainAction.ExportAll)
                             MainMoreMenuAction.LocateSelected -> onAction(MainAction.LocateSelectedServer)
+                            MainMoreMenuAction.SortByTestResults -> onAction(MainAction.SortByTestResults)
+                            MainMoreMenuAction.TestAll -> onAction(MainAction.TestAllServers)
+                            MainMoreMenuAction.TestAllRealPing -> onAction(MainAction.TestRealAllServers)
                             MainMoreMenuAction.UpdateSubscriptions -> onAction(MainAction.UpdateSubscriptions)
                             MainMoreMenuAction.FavoriteFolders -> showFavoriteFolders = true
-                            else -> {
-                                // Bulk entries first ask how far to reach; a destructive pick
-                                // doubles as the confirmation for that scope.
-                                bulkScopeRequest = action
-                            }
                         }
                     }
                 )

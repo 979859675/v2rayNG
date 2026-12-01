@@ -46,6 +46,7 @@
     <string name="menu_item_import_config_manually_wireguard">Thêm [WireGuard]</string>
     <string name="menu_item_import_config_manually_hysteria2">Thêm [Hysteria2]</string>
     <string name="menu_item_import_config_manually_masque">Thêm [MASQUE]</string>
+    <string name="confirm_delete_visible_profiles">Bạn có chắc muốn xóa tất cả cấu hình đang hiển thị không?</string>
     <string name="confirm_delete_duplicate_profiles">Bạn có chắc muốn xóa tất cả cấu hình trùng lặp đang hiển thị không?</string>
     <string name="confirm_delete_invalid_profiles">Vui lòng kiểm tra các cấu hình trước. Bạn có chắc muốn xóa tất cả cấu hình không hợp lệ đang hiển thị không?</string>
     <string name="confirm_delete_profile">Bạn có chắc muốn xóa cấu hình này không?</string>
@@ -203,7 +204,7 @@
     <string name="title_pref_auto_remove_invalid_after_test">Tự động xóa cấu hình không hợp lệ sau khi kiểm tra</string>
     <string name="summary_pref_auto_remove_invalid_after_test">Kết quả kiểm tra có thể không chính xác; cấu hình đã xóa không thể khôi phục.</string>
     <string name="title_pref_auto_sort_after_test">Tự động sắp xếp sau khi kiểm tra</string>
-    <string name="summary_pref_auto_sort_after_test">Sau mỗi lần kiểm tra, danh sách được xếp từ nhanh nhất. Hồ sơ lỗi và chưa kiểm tra nằm cuối.</string>
+    <string name="summary_pref_auto_sort_after_test">Kết quả kiểm tra có thể không chính xác;</string>
 
     <string name="title_mux_settings">Cài đặt Mux</string>
     <string name="title_pref_mux_enabled">Bật Mux</string>
@@ -345,16 +346,9 @@
     <string name="logcat_copy">Sao chép</string>
     <string name="logcat_clear">Xoá</string>
     <string name="logcat_share">Chia sẻ nhật ký</string>
-    <string name="crash_report_title">Báo cáo sự cố</string>
-    <string name="crash_report_message">Ứng dụng đã thoát bất thường lần trước. Xem nhật ký sự cố?</string>
-    <string name="crash_report_view">Xem nhật ký</string>
     <string name="title_service_restart">Khởi động lại dịch vụ lõi</string>
     <string name="title_del_all_config">Xoá tất cả cấu hình</string>
     <string name="title_del_duplicate_config">Xoá cấu hình trùng lặp</string>
-    <string name="bulk_action_scope_title">Chọn phạm vi áp dụng</string>
-    <string name="bulk_scope_current_group">Nhóm hiện tại · %1$s (%2$d)</string>
-    <string name="bulk_scope_all_groups">Tất cả nhóm · mọi đăng ký và cấu hình cục bộ (%1$d)</string>
-    <string name="bulk_scope_delete_note">Không thể hoàn tác thao tác này.</string>
     <string name="title_del_invalid_config">Xoá cấu hình lỗi</string>
     <string name="title_export_all">Xuất cấu hình vào bảng tạm</string>
     <string name="title_sub_setting">Gói đăng ký</string>

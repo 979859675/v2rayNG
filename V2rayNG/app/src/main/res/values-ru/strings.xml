@@ -46,6 +46,7 @@
     <string name="menu_item_import_config_manually_wireguard">Добавить WireGuard</string>
     <string name="menu_item_import_config_manually_hysteria2">Добавить Hysteria2</string>
     <string name="menu_item_import_config_manually_masque">Добавить MASQUE</string>
+    <string name="confirm_delete_visible_profiles">Удалить все отображаемые профили?</string>
     <string name="confirm_delete_duplicate_profiles">Удалить все отображаемые дубликаты профилей?</string>
     <string name="confirm_delete_invalid_profiles">Выполните проверку перед удалением! Удалить все отображаемые нерабочие профили?</string>
     <string name="confirm_delete_profile">Удалить этот профиль?</string>
@@ -202,8 +203,8 @@
     <string name="summary_pref_auto_test_after_update_subscription">Автоматическая проверка занимает много времени. Если включено, задача выполняется в фоновом режиме; иначе — для текущей вкладки.</string>
     <string name="title_pref_auto_remove_invalid_after_test">Автоудаление нерабочих профилей после проверки</string>
     <string name="summary_pref_auto_remove_invalid_after_test">Результаты проверки могут быть неточными, восстановление удалённых профилей невозможно</string>
-    <string name="title_pref_auto_sort_after_test">Автосортировка после проверки</string>
-    <string name="summary_pref_auto_sort_after_test">После каждой проверки профили сортируются от самого быстрого. Неудачные и непроверенные — в конце.</string>
+    <string name="title_pref_auto_sort_after_test">Автосортировка профилей</string>
+    <string name="summary_pref_auto_sort_after_test">Автоматическая сортировка профилей после проверки (результаты проверки могут быть неточными)</string>
 
     <string name="title_mux_settings">Настройки мультиплексирования</string>
     <string name="title_pref_mux_enabled">Использовать мультиплексирование</string>
@@ -345,16 +346,9 @@
     <string name="logcat_copy">Копировать</string>
     <string name="logcat_clear">Очистить</string>
     <string name="logcat_share">Поделиться журналом</string>
-    <string name="crash_report_title">Отчёт о сбое</string>
-    <string name="crash_report_message">Приложение неожиданно закрылось. Открыть журнал сбоя?</string>
-    <string name="crash_report_view">Открыть журнал</string>
     <string name="title_service_restart">Перезапуск службы</string>
     <string name="title_del_all_config">Удалить профили</string>
     <string name="title_del_duplicate_config">Удалить дубликаты профилей</string>
-    <string name="bulk_action_scope_title">Выберите, к каким конфигурациям применить</string>
-    <string name="bulk_scope_current_group">Текущая группа · %1$s (%2$d)</string>
-    <string name="bulk_scope_all_groups">Все группы · все подписки и локальные конфигурации (%1$d)</string>
-    <string name="bulk_scope_delete_note">Это действие нельзя отменить.</string>
     <string name="title_del_invalid_config">Удалить нерабочие профили</string>
     <string name="title_export_all">Экспорт профилей в буфер обмена</string>
     <string name="title_sub_setting">Группы</string>

@@ -28,7 +28,6 @@ import com.v2ray.ang.helper.MessageHelper
 import com.v2ray.ang.service.DialerNativeService
 import com.v2ray.ang.service.DialerWebviewService
 import com.v2ray.ang.service.NetworkMonitor
-import com.v2ray.ang.util.CrashLogStore
 import com.v2ray.ang.util.LogUtil
 import com.v2ray.ang.util.Utils
 import kotlinx.coroutines.CoroutineScope
@@ -94,8 +93,6 @@ object CoreServiceManager {
             LogUtil.w(AppConfig.TAG, "StartCore-Manager: Core already running")
             return false
         }
-        // Core startup drives native code; if it kills the process this is the last trail.
-        CrashLogStore.event("core start (vpn=${vpnInterface != null})")
 
         val service = getService()
         if (service == null) {
@@ -193,7 +190,6 @@ object CoreServiceManager {
      * @return True if the core was stopped successfully, false otherwise.
      */
     fun stopCoreLoop(): Boolean {
-        CrashLogStore.event("core stop")
         connectionTestScope.coroutineContext.cancelChildren()
         val service = getService() ?: return false
 

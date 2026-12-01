@@ -43,18 +43,8 @@ interface MainDataSource : Closeable {
     fun removeInvalidServerByGuid(guid: String): Int
     fun removeInvalidServersInGroup(groupId: String): Int
 
-    /** Auto-clean and auto-sort preferences, read when a test finishes. */
-    fun getAutoRemoveInvalidAfterTest(): Boolean
-    fun getAutoSortAfterTest(): Boolean
-
     fun clearAllTestDelayResults(guids: List<String>)
     fun sortByTestResultsForSub(subId: String)
-
-    /**
-     * Sorts one group as it is rendered in the UI. Unlike [sortByTestResultsForSub] this also
-     * accepts favorite-folder IDs, which have no subscription index behind them.
-     */
-    fun sortGroupByTestResults(groupId: String)
     fun getSubsList(): List<String>
 
     suspend fun importBatchConfig(

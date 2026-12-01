@@ -46,6 +46,7 @@
     <string name="menu_item_import_config_manually_wireguard">新增 [WireGuard]</string>
     <string name="menu_item_import_config_manually_hysteria2">新增 [Hysteria2]</string>
     <string name="menu_item_import_config_manually_masque">新增 [MASQUE]</string>
+    <string name="confirm_delete_visible_profiles">確定要刪除目前顯示的所有設定檔嗎？</string>
     <string name="confirm_delete_duplicate_profiles">確定要刪除目前顯示的所有重複設定檔嗎？</string>
     <string name="confirm_delete_invalid_profiles">請先測試設定檔。確定要刪除目前顯示的所有無效設定檔嗎？</string>
     <string name="confirm_delete_profile">確定要刪除此設定檔嗎？</string>
@@ -203,7 +204,7 @@
     <string name="title_pref_auto_remove_invalid_after_test">測試後自動刪除無效設定</string>
     <string name="summary_pref_auto_remove_invalid_after_test">測試結果可能不準確，且已刪除的設定無法復原</string>
     <string name="title_pref_auto_sort_after_test">測試後自動排序</string>
-    <string name="summary_pref_auto_sort_after_test">每次測試結束後按延遲由快到慢重新排列，失敗和未測試的排在最後</string>
+    <string name="summary_pref_auto_sort_after_test">測試結果可能不準確</string>
 
     <string name="title_mux_settings">Mux 設定</string>
     <string name="title_pref_mux_enabled">啟用 Mux 多路復用</string>
@@ -345,16 +346,9 @@
     <string name="logcat_copy">複製</string>
     <string name="logcat_clear">清除</string>
     <string name="logcat_share">分享日誌</string>
-    <string name="crash_report_title">閃退報告</string>
-    <string name="crash_report_message">上次執行發生閃退。要檢視閃退日誌嗎？</string>
-    <string name="crash_report_view">檢視日誌</string>
     <string name="title_service_restart">重新啟動服務</string>
     <string name="title_del_all_config">刪除所有設定</string>
     <string name="title_del_duplicate_config">刪除重複設定</string>
-    <string name="bulk_action_scope_title">選擇作用範圍</string>
-    <string name="bulk_scope_current_group">目前分組 · %1$s（%2$d 個設定）</string>
-    <string name="bulk_scope_all_groups">所有分組 · 全部訂閱和本機設定（%1$d 個設定）</string>
-    <string name="bulk_scope_delete_note">此操作無法復原。</string>
     <string name="title_del_invalid_config">刪除無效設定</string>
     <string name="title_export_all">將設定匯出至剪貼簿</string>
     <string name="title_sub_setting">訂閱分組</string>

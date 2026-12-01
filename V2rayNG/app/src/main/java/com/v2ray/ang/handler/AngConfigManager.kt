@@ -602,34 +602,17 @@ object AngConfigManager {
     fun sortByTestResultsForSub(subId: String) {
         val serverList = MmkvManager.decodeServerList(subId)
         if (serverList.isEmpty()) return
-        MmkvManager.encodeServerList(sortGuidsByDelay(serverList).toMutableList(), subId)
-    }
 
-    /**
-     * Sorts the profiles inside one saved favorite folder. Folders have no subscription index,
-     * so their order lives in the folder payload itself and cannot use [sortByTestResultsForSub].
-     *
-     * @param folderId The folder ID.
-     * @return True when the folder existed and its order changed.
-     */
-    fun sortByTestResultsForFavoriteFolder(folderId: String): Boolean {
-        val folders = MmkvManager.decodeFavoriteFolders()
-        val index = folders.indexOfFirst { it.id == folderId }
-        if (index < 0) return false
-        val folder = folders[index]
-        val sorted = sortGuidsByDelay(folder.serverGuids)
-        if (sorted == folder.serverGuids) return false
-        val updated = folders.toMutableList()
-        updated[index] = folder.copy(serverGuids = sorted)
-        return MmkvManager.encodeFavoriteFolders(updated)
-    }
-
-    /** Reorders a guid list by the delay each profile recorded during its last test. */
-    fun sortGuidsByDelay(guids: List<String>): List<String> {
-        if (guids.size < 2) return guids
-        return TestResultSorter.sortByDelay(guids) { guid ->
-            MmkvManager.decodeServerAffiliationInfo(guid)?.testDelayMillis
-        }
+        val sorted = serverList
+            .map { guid ->
+                val delay =
+                    MmkvManager.decodeServerAffiliationInfo(guid)?.testDelayMillis ?: 0L
+                guid to if (delay <= 0L) Long.MAX_VALUE else delay
+            }
+            .sortedBy { it.second }
+            .map { it.first }
+            .toMutableList()
+        MmkvManager.encodeServerList(sorted, subId)
     }
 
     /**

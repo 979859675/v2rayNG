@@ -78,11 +78,6 @@ object SpeedtestManager {
                 proxyPassword = proxyPassword
             )
         ) ?: return null
-        return parseEndpointInfo(content)
-    }
-
-    /** Reads the egress country from an IP API response; the shape varies by deployment. */
-    internal fun parseEndpointInfo(content: String): RemoteEndpointInfo? {
         val ipInfo = JsonUtil.fromJsonSafe(content, IPAPIInfo::class.java) ?: return null
 
         val ip = listOf(
@@ -99,10 +94,6 @@ object SpeedtestManager {
             ipInfo.location?.country_code,
             ipInfo.country_name
         ).firstOrNull { !it.isNullOrBlank() }
-
-        // Gson parses stray text into an object whose fields are all null; treating that as a
-        // valid answer is what let a failed probe look like a real country.
-        if (ip.isNullOrBlank() && country.isNullOrBlank()) return null
 
         return RemoteEndpointInfo(
             country = country,

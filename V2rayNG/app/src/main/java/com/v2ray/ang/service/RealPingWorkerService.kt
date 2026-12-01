@@ -11,7 +11,6 @@ import com.v2ray.ang.extension.isNotNullEmpty
 import com.v2ray.ang.handler.MmkvManager
 import com.v2ray.ang.handler.SettingsManager
 import com.v2ray.ang.handler.SpeedtestManager
-import com.v2ray.ang.util.CrashLogStore
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineName
 import kotlinx.coroutines.CoroutineScope
@@ -22,10 +21,7 @@ import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
-import java.util.concurrent.LinkedBlockingQueue
-import java.util.concurrent.ThreadFactory
-import java.util.concurrent.ThreadPoolExecutor
-import java.util.concurrent.TimeUnit
+import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicInteger
 
 internal object RealPingExecutionLimiter {
@@ -57,25 +53,7 @@ class RealPingWorkerService(
 ) {
     private val job = SupervisorJob()
     private val concurrency = SettingsManager.getRealPingConcurrency()
-    private val threadCount = if (onlyTcp) concurrency * 2 else concurrency
-
-    /**
-     * Threads must be reclaimable after a cancelled batch.
-     *
-     * `measureOutboundDelay` is a JNI call that cannot be interrupted: a profile whose TLS
-     * handshake times out keeps its worker thread for the whole timeout. A fixed pool therefore
-     * stayed alive after the service called `stopSelf()`, holding a live Go runtime per thread,
-     * and the process was killed once enough of them accumulated.
-     */
-    private val executor = ThreadPoolExecutor(
-        0,
-        threadCount,
-        30L,
-        TimeUnit.SECONDS,
-        LinkedBlockingQueue<Runnable>(),
-        ThreadFactory { runnable -> Thread(runnable, "real-ping-worker").apply { isDaemon = true } },
-    ).apply { allowCoreThreadTimeOut(true) }
-    private val dispatcher = executor.asCoroutineDispatcher()
+    private val dispatcher = Executors.newFixedThreadPool(if (onlyTcp) concurrency * 2 else concurrency).asCoroutineDispatcher()
     private val scope = CoroutineScope(job + dispatcher + CoroutineName("RealPingBatchWorker"))
 
     private val runningCount = AtomicInteger(0)
@@ -95,12 +73,8 @@ class RealPingWorkerService(
                     if (scope.isActive) {
                         onEvent(RealPingEvent.Result(guid, result.delayMillis, result.country))
                     }
-                } catch (error: Throwable) {
-                    // Ignoring a probe failure is correct, but an Error (native crash, OOM) is
-                    // not a probe failure and must leave a trail.
-                    if (error !is Exception) {
-                        CrashLogStore.record(context, "ping worker", error)
-                    }
+                } catch (_: Throwable) {
+                    // ignore
                 } finally {
                     val count = totalCount.decrementAndGet()
                     val left = runningCount.decrementAndGet()
@@ -130,14 +104,10 @@ class RealPingWorkerService(
     }
 
     private fun close() {
-        runCatching { dispatcher.close() }
-        runCatching {
-            // A thread parked inside JNI ignores interruption, so let it drain instead of
-            // keeping a core-sized pool alive for the rest of the process lifetime.
-            executor.shutdown()
-            if (!executor.awaitTermination(2, TimeUnit.SECONDS)) {
-                executor.shutdownNow()
-            }
+        try {
+            dispatcher.close()
+        } catch (_: Throwable) {
+            // ignore
         }
     }
 

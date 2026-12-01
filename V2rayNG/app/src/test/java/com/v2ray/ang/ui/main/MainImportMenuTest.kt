@@ -1,53 +1,9 @@
 package com.v2ray.ang.ui.main
 
 import org.junit.jupiter.api.Assertions.assertEquals
-import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Test
 
 class MainImportMenuTest {
-
-    @Test
-    fun bulkMenuEntriesCarryTheChosenScope() {
-        val scoped = MainMoreMenuAction.entries.filter { it.toBulkAction(BulkScope.AllGroups) != null }
-        assertEquals(
-            listOf(
-                MainMoreMenuAction.DeleteAll,
-                MainMoreMenuAction.DeleteDuplicate,
-                MainMoreMenuAction.DeleteInvalid,
-                MainMoreMenuAction.SortByTestResults,
-                MainMoreMenuAction.TestAll,
-                MainMoreMenuAction.TestAllRealPing,
-            ),
-            scoped
-        )
-        assertEquals(MainAction.RemoveAllServers(BulkScope.AllGroups), MainMoreMenuAction.DeleteAll.toBulkAction(BulkScope.AllGroups))
-        assertEquals(MainAction.SortByTestResults(BulkScope.CurrentGroup), MainMoreMenuAction.SortByTestResults.toBulkAction(BulkScope.CurrentGroup))
-    }
-
-    @Test
-    fun destructiveBulkEntriesAreTheThreeDeletes() {
-        assertEquals(
-            listOf(
-                MainMoreMenuAction.DeleteAll,
-                MainMoreMenuAction.DeleteDuplicate,
-                MainMoreMenuAction.DeleteInvalid,
-            ),
-            MainMoreMenuAction.entries.filter { it.isDestructiveBulkAction() }
-        )
-    }
-
-    @Test
-    fun fixedScopeEntriesHaveNoBulkAction() {
-        for (action in listOf(
-            MainMoreMenuAction.RestartService,
-            MainMoreMenuAction.ExportAll,
-            MainMoreMenuAction.LocateSelected,
-            MainMoreMenuAction.UpdateSubscriptions,
-            MainMoreMenuAction.FavoriteFolders,
-        )) {
-            assertNull(action.toBulkAction(BulkScope.AllGroups))
-        }
-    }
 
     @Test
     fun tvMoreMenuLeavesRestartToTheToolbarAndOmitsDeleteAll() {

@@ -14,14 +14,13 @@ import androidx.compose.ui.res.stringResource
 import com.v2ray.ang.R
 import com.v2ray.ang.dto.entities.ProfileItem
 import com.v2ray.ang.extension.isComplexType
-import com.v2ray.ang.ui.compose.BulkScopeDialog
 import com.v2ray.ang.ui.compose.TvActionDialog
 import com.v2ray.ang.ui.compose.TvDeleteConfirmDialog
 import com.v2ray.ang.ui.compose.TvQRCodeDialog
 
-internal enum class TvBulkDeleteTarget(@StringRes val messageRes: Int, val menu: MainMoreMenuAction) {
-    Duplicate(R.string.confirm_delete_duplicate_profiles, MainMoreMenuAction.DeleteDuplicate),
-    Invalid(R.string.confirm_delete_invalid_profiles, MainMoreMenuAction.DeleteInvalid)
+internal enum class TvBulkDeleteTarget(@StringRes val messageRes: Int, val action: MainAction) {
+    Duplicate(R.string.confirm_delete_duplicate_profiles, MainAction.RemoveDuplicateServers),
+    Invalid(R.string.confirm_delete_invalid_profiles, MainAction.RemoveInvalidServers)
 }
 
 private data class TvShareTarget(val profile: ProfileItem, val origin: TvMainFocusTarget.Profile, val neighbor: String?)
@@ -37,7 +36,6 @@ private data class TvDeleteTarget(val name: String, val origin: TvMainFocusTarge
 
 internal class TvMainDialogActions(
     val bulkDelete: (TvBulkDeleteTarget) -> Unit,
-    val bulkScope: (MainMoreMenuAction) -> Unit,
     val profileAction: (ProfileRowAction, ServerRowUiModel, String?) -> Unit
 )
 
@@ -49,21 +47,9 @@ internal fun TvMainDialogs(
     onEdit: (MainAction.EditServer, TvMainFocusTarget.Profile) -> Unit,
     onRestoreFocus: (TvMainFocusTarget) -> Unit,
     onFavorite: (String, String, TvMainFocusTarget.Profile) -> Unit,
-    computeScopeCounts: suspend () -> BulkScopeCounts,
-    currentGroupName: () -> String,
     content: @Composable (TvMainDialogActions) -> Unit
 ) {
     var bulkDelete by remember { mutableStateOf<TvBulkDeleteTarget?>(null) }
-    var bulkScopeMenu by remember { mutableStateOf<MainMoreMenuAction?>(null) }
-    var bulkScopeRequest by remember { mutableStateOf<MainMoreMenuAction?>(null) }
-    var bulkScopeCounts by remember { mutableStateOf(BulkScopeCounts(0, 0)) }
-    LaunchedEffect(bulkScopeRequest) {
-        val request = bulkScopeRequest ?: return@LaunchedEffect
-        val counts = computeScopeCounts()
-        if (bulkScopeRequest != request) return@LaunchedEffect
-        bulkScopeCounts = counts
-        bulkScopeMenu = request
-    }
     var shareTarget by remember { mutableStateOf<TvShareTarget?>(null) }
     var deleteTarget by rememberSaveable(stateSaver = TvDeleteTarget.Saver) { mutableStateOf<TvDeleteTarget?>(null) }
     var qrOrigin by rememberSaveable(stateSaver = TvMainFocusTarget.Profile.Saver) {
@@ -78,43 +64,10 @@ internal fun TvMainDialogs(
         }
     }
 
-    bulkScopeMenu?.let { menu ->
-        BulkScopeDialog(
-            title = stringResource(R.string.bulk_action_scope_title),
-            actions = bulkScopeActions(
-                counts = bulkScopeCounts,
-                currentGroupLabel = stringResource(
-                    R.string.bulk_scope_current_group,
-                    currentGroupName(),
-                    bulkScopeCounts.currentGroup
-                ),
-                allGroupsLabel = stringResource(
-                    R.string.bulk_scope_all_groups,
-                    bulkScopeCounts.allGroups
-                ),
-                destructive = menu.isDestructiveBulkAction(),
-                confirmation = stringResource(R.string.bulk_scope_delete_note)
-            ),
-            onDismiss = {
-                bulkScopeMenu = null
-                bulkScopeRequest = null
-            },
-            onSelected = { scope ->
-                bulkScopeMenu = null
-                bulkScopeRequest = null
-                menu.toBulkAction(scope)?.let(onAction)
-                onRestoreFocus(TvMainFocusTarget.Toolbar)
-            }
-        )
-    }
-    // TV deletes keep the explicit confirmation step, so the scope picker never deletes alone.
     bulkDelete?.let { target ->
         TvDeleteConfirmDialog(
             message = stringResource(target.messageRes),
-            onConfirm = {
-                bulkDelete = null
-                bulkScopeRequest = target.menu
-            },
+            onConfirm = { bulkDelete = null; onAction(target.action) },
             onDismiss = { bulkDelete = null }
         )
     }
@@ -172,7 +125,6 @@ internal fun TvMainDialogs(
 
     content(TvMainDialogActions(
         bulkDelete = { bulkDelete = it },
-        bulkScope = { bulkScopeRequest = it },
         profileAction = { action, row, neighbor ->
             val origin = TvMainFocusTarget.Profile(row.guid, action)
             when (action) {
