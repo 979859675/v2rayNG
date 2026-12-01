@@ -130,10 +130,12 @@ abstract class BaseMainActivity : HelperBaseComponentActivity() {
      */
     private fun checkRecordedCrash() {
         lifecycleScope.launch(Dispatchers.IO) {
+            // Consume eagerly: a short-circuit would leave the flag set and pop the dialog on
+            // the next onStart as well.
+            val abrupt = CrashLogStore.consumedAbruptExit()
             // A native crash or a kill leaves no Java trace, so a silent restart is itself
             // evidence worth offering the log for.
-            val pending = CrashLogStore.hasUnreported(this@BaseMainActivity) ||
-                CrashLogStore.consumedAbruptExit()
+            val pending = CrashLogStore.hasUnreported(this@BaseMainActivity) || abrupt
             withContext(Dispatchers.Main) {
                 unreportedCrash = pending
             }
