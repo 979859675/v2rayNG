@@ -178,6 +178,10 @@ internal fun TvMainScreen(
         focusToRestore = null
     }
 
+    // Resolved here: stringResource is composable and cannot run inside the plain lambda below.
+    val currentGroupDisplayName = groups.firstOrNull { it.id == uiState.selectedGroupId }?.remarks
+        ?: stringResource(R.string.filter_config_all)
+
     val favoritePicker = favoriteTarget
     if (favoritePicker != null) {
         FavoriteFolderPickerDialog(
@@ -212,10 +216,7 @@ internal fun TvMainScreen(
             favoriteTarget = FavoriteFolderTarget(guid, name, origin.guid, origin.action?.name)
         },
         computeScopeCounts = { mainViewModel.computeBulkScopeCounts() },
-        currentGroupName = {
-            groups.firstOrNull { it.id == uiState.selectedGroupId }?.remarks
-                ?: stringResource(R.string.filter_config_all)
-        }
+        currentGroupName = { currentGroupDisplayName }
     ) { dialogs ->
         TvMainNavigationDrawer(
             drawerState = drawerState,

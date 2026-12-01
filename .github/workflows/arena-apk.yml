@@ -76,14 +76,14 @@ jobs:
           cd V2rayNG
           echo "sdk.dir=$ANDROID_HOME" > local.properties
           chmod +x gradlew
-          ./gradlew :app:testPlaystoreDebugUnitTest \
-            --tests 'com.v2ray.ang.handler.AppNotificationQueueTest' \
-            --tests 'com.v2ray.ang.ui.backup.BackupViewModelLogicTest' \
-            --tests 'com.v2ray.ang.ui.main.BulkScopeTest' \
-            --tests 'com.v2ray.ang.ui.main.MainImportMenuTest' \
-            --tests 'com.v2ray.ang.ui.main.MainTestRequestsTest' \
-            --stacktrace
-          ./gradlew :app:testPlaystoreDebugUnitTest :app:compilePlaystoreDebugKotlin --stacktrace
+          set -o pipefail
+          ./gradlew :app:testPlaystoreDebugUnitTest :app:compilePlaystoreDebugKotlin --stacktrace 2>&1 \
+            | tee /tmp/build.log
+          status=$?
+          if [ "$status" -ne 0 ]; then
+            echo "::error title=Kotlin compile or unit test failure::$(grep -E '^(e|w): file|FAILED|error:' /tmp/build.log | head -8 | tr '\n' '|' | tr -d '%')"
+          fi
+          exit "$status"
 
       - name: Build debug APK
         run: |
