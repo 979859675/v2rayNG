@@ -34,38 +34,11 @@ object OutboundCountryProbe {
     private val controllerLock = Any()
 
     /**
-     * Caps how many short-lived Xray instances exist at once.
-     *
-     * A real-ping batch already runs `concurrency` delay measurements, and each one adds a
-     * second full Xray instance for the country probe. With 16 workers that is 32 live Go
-     * runtimes, which is enough for the system to kill the app mid-test.
-     */
-    private const val MAX_CONCURRENT_PROBES = 2
-    private val probeSlots = java.util.concurrent.Semaphore(MAX_CONCURRENT_PROBES, true)
-
-    /**
-     * How long a probe waits for a free slot. Waiting is deliberate: returning null when the
-     * slots are busy silently dropped the country for two thirds of a 122-profile batch.
-     * Giving up only after this long keeps a stuck batch finite.
-     */
-    private const val PROBE_SLOT_TIMEOUT_MS = 20_000L
-
-    /**
      * Returns the raw country reported by the IP API for `speedtestConfigJson`, or null when the
      * probe cannot be completed. A failure leaves no country rather than a guessed one.
      */
     fun probe(speedtestConfigJson: String, guid: String): String? {
         val port = acquirePort() ?: return null
-        // Queue for a slot instead of giving up: skipping the probe is what left most profiles
-        // without a country. The wait is bounded so one stalled core cannot block the batch.
-        val acquired = runCatching {
-            probeSlots.tryAcquire(PROBE_SLOT_TIMEOUT_MS, java.util.concurrent.TimeUnit.MILLISECONDS)
-        }.getOrDefault(false)
-        if (!acquired) {
-            releasePort(port)
-            LogUtil.w(AppConfig.TAG, "RealPing egress-country probe: no slot for guid=$guid")
-            return null
-        }
         var controller: CoreController? = null
         try {
             val probeConfig = buildProbeConfig(speedtestConfigJson, port)
@@ -78,7 +51,10 @@ object OutboundCountryProbe {
             }
             controller = probeController
             probeController.startLoop(probeConfig, 0)
-            return SpeedtestManager.getCountryViaSocksPort(port)
+            return SpeedtestManager.getRemoteIPInfo(port)
+                ?.country
+                ?.trim()
+                ?.takeIf { it.isNotEmpty() }
         } catch (error: Exception) {
             LogUtil.e(AppConfig.TAG, "RealPing egress-country probe failed for guid=$guid", error)
             return null
@@ -89,7 +65,6 @@ object OutboundCountryProbe {
                 LogUtil.e(AppConfig.TAG, "RealPing egress-country probe cleanup failed for guid=$guid", error)
             }
             releasePort(port)
-            probeSlots.release()
         }
     }
 
@@ -102,15 +77,12 @@ object OutboundCountryProbe {
         val root = runCatching {
             JsonParser.parseString(speedtestConfigJson).takeIf { it.isJsonObject }?.asJsonObject
         }.getOrNull() ?: return null
-        // SOCKS instead of HTTP: a bare HTTP inbound needs Proxy-Authorization handling on
-        // both sides, and getting it wrong silently routed the request through whatever proxy
-        // Android had configured, so every profile reported the same country.
         val inbound = JsonObject().apply {
             addProperty("tag", PROBE_INBOUND_TAG)
             addProperty("listen", AppConfig.LOOPBACK)
             addProperty("port", port)
-            addProperty("protocol", "socks")
-            add("settings", JsonObject().apply { addProperty("auth", "noauth") })
+            addProperty("protocol", "http")
+            add("settings", JsonObject())
         }
         root.add("inbounds", JsonArray().apply { add(inbound) })
         return JsonUtil.toJson(root)

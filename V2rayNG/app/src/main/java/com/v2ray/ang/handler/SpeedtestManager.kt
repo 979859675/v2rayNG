@@ -8,12 +8,8 @@ import com.v2ray.ang.util.JsonUtil
 import com.v2ray.ang.util.LogUtil
 import java.io.IOException
 import java.net.InetSocketAddress
-import java.net.Proxy
 import java.net.Socket
 import java.net.UnknownHostException
-import java.util.concurrent.TimeUnit
-import okhttp3.OkHttpClient
-import okhttp3.Request
 
 object SpeedtestManager {
 
@@ -85,48 +81,7 @@ object SpeedtestManager {
         return parseEndpointInfo(content)
     }
 
-    /**
-     * Reads the egress country through a SOCKS inbound on `socksPort`.
-     *
-     * The real-ping country probe owns that inbound, so the request cannot escape through a
-     * system-wide proxy. Several IP APIs answer with different field names, hence the multi-key
-     * parse in [parseEndpointInfo].
-     */
-    fun getCountryViaSocksPort(socksPort: Int, timeoutMillis: Int = 5000): String? {
-        if (socksPort == 0) return null
-        val url = MmkvManager.decodeSettingsString(AppConfig.PREF_IP_API_URL)
-            .takeIf { !it.isNullOrBlank() } ?: AppConfig.IP_API_URL
-        val endpoint = InetSocketAddress(AppConfig.LOOPBACK, socksPort)
-        val client = OkHttpClient.Builder()
-            .proxy(Proxy(Proxy.Type.SOCKS, endpoint))
-            .connectTimeout(timeoutMillis.toLong(), TimeUnit.MILLISECONDS)
-            .readTimeout(timeoutMillis.toLong(), TimeUnit.MILLISECONDS)
-            .build()
-        val request = Request.Builder().url(url).get().header("Connection", "close").build()
-        return runCatching {
-            client.newCall(request).execute().use { response ->
-                if (!response.isSuccessful) {
-                    LogUtil.w(AppConfig.TAG, "Country probe returned ${response.code}")
-                    return@use null
-                }
-                response.body?.string()?.let { body ->
-                    val info = parseEndpointInfo(body)
-                    // Same country for every profile is the symptom of a probe that escaped
-                    // through the wrong route; logging the IP makes that visible next time.
-                    LogUtil.i(
-                        AppConfig.TAG,
-                        "Country probe: country=${info?.country} ip=${info?.ipAddress}"
-                    )
-                    info?.country?.trim()
-                }
-            }
-        }.getOrElse { error ->
-            LogUtil.w(AppConfig.TAG, "Country probe through SOCKS failed", error)
-            null
-        }?.takeIf { it.isNotEmpty() }
-    }
-
-    /** Shared by the direct and SOCKS paths; the IP API shape varies by deployment. */
+    /** Reads the egress country from an IP API response; the shape varies by deployment. */
     internal fun parseEndpointInfo(content: String): RemoteEndpointInfo? {
         val ipInfo = JsonUtil.fromJsonSafe(content, IPAPIInfo::class.java) ?: return null
 

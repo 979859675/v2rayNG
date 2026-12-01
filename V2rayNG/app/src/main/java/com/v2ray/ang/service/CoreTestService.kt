@@ -182,10 +182,9 @@ class CoreTestService : Service() {
                         if (MmkvManager.decodeSettingsBool(AppConfig.PREF_AUTO_REMOVE_INVALID_AFTER_TEST, false)) {
                             AngConfigManager.removeInvalidServer(message.subscriptionId)
                         }
-                        // Sorting is deliberately absent here. The service knows only this
-                        // subscription, which skips local profiles, the all-groups tab and
-                        // favorite folders; MainViewModel.onTestsFinished sorts the groups the
-                        // finished run actually measured.
+                        if (MmkvManager.decodeSettingsBool(AppConfig.PREF_AUTO_SORT_AFTER_TEST, true)) {
+                            AngConfigManager.sortByTestResultsForSub(message.subscriptionId)
+                        }
                     } catch (error: Exception) {
                         CrashLogStore.record(this, "service post-test cleanup", error)
                     }
