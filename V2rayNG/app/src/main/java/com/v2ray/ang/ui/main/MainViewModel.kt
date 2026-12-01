@@ -38,6 +38,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -166,6 +167,7 @@ class MainViewModel(
     private var selectedGroupLoadJob: Job? = null
     private var reloadJob: Job? = null
     private var testResultFlushJob: Job? = null
+    private var testHeartbeatJob: Job? = null
     private val pendingTestResults = linkedMapOf<String, Long>()
 
     private val testRequests = MainTestRequests()
@@ -311,6 +313,26 @@ class MainViewModel(
                 current.copy(
                     servers = applyTestDelayResults(current.servers, updates),
                     rows = applyTestDelayResultsToRows(current.rows, updates),
+                )
+            }
+        }
+    }
+
+    /**
+     * Records that the UI process is still alive while a batch runs.
+     *
+     * A killed main process left nothing between "test start" and "test finished", so a crash
+     * during a batch could not be placed in time. This also fires when no result arrives, which
+     * is exactly the stalled case worth catching.
+     */
+    private fun startTestHeartbeat() {
+        testHeartbeatJob?.cancel()
+        testHeartbeatJob = viewModelScope.launch {
+            while (isActive && testRequests.bulk != null) {
+                delay(TEST_HEARTBEAT_INTERVAL_MS)
+                if (testRequests.bulk == null) break
+                CrashLogStore.event(
+                    "ui alive during test: ${testRequests.bulk?.scope} pending=${pendingTestResults.size}"
                 )
             }
         }
@@ -1013,6 +1035,8 @@ class MainViewModel(
     fun cancelAllPing() {
         bulkTestJob?.cancel()
         bulkTestJob = null
+        testHeartbeatJob?.cancel()
+        testHeartbeatJob = null
         testRequests.cancelBulk()
         testRequests.invalidateCurrent()
         cancelPendingTestResults()
@@ -1056,6 +1080,7 @@ class MainViewModel(
         }
         val request = testRequests.beginBulk(groupId)
         CrashLogStore.event("ping test start: ${serverGuids.size} profiles onlyTcp=$onlyTcp")
+        startTestHeartbeat()
         // A favorite folder has no subscription index, so the worker must receive exact GUIDs
         // and must not run subscription-level auto-cleanup/sort with a virtual group ID.
         val virtualFolder = isFavoriteGroupId(groupId)
@@ -1105,6 +1130,7 @@ class MainViewModel(
             if (ids.isEmpty()) return@launch
             val request = testRequests.beginBulk(groupId, BulkScope.AllGroups)
             CrashLogStore.event("all-groups test start: ${ids.size} profiles")
+            startTestHeartbeat()
             _uiState.update {
                 it.copy(
                     isTesting = true,
@@ -1164,6 +1190,8 @@ class MainViewModel(
 
     private fun onTestsFinished(requestId: String) {
         val request = testRequests.completeBulk(requestId) ?: return
+        testHeartbeatJob?.cancel()
+        testHeartbeatJob = null
         CrashLogStore.event("test finished: scope=${request.scope}")
         resetTestStatus()
         // Capture where the user is looking before the list is reordered, so the profile they
@@ -1281,5 +1309,7 @@ class MainViewModel(
     private companion object {
         const val SEARCH_QUERY_KEY = "main_search_query"
         const val TEST_RESULT_FLUSH_INTERVAL_MS = 500L
+        /** How often a running batch proves the UI process is still alive. */
+        private const val TEST_HEARTBEAT_INTERVAL_MS = 5_000L
     }
 }

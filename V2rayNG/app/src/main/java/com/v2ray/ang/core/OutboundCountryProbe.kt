@@ -36,13 +36,19 @@ object OutboundCountryProbe {
     /**
      * Caps how many short-lived Xray instances exist at once.
      *
-     * A real-ping batch already runs `concurrency` delay measurements, and each one used to add
-     * a second full Xray instance for the country probe. With 16 workers that is 32 live Go
-     * runtimes, which is enough for the system to kill the app mid-test. Probing one at a time
-     * costs a few seconds on a large batch but keeps the process alive.
+     * A real-ping batch already runs `concurrency` delay measurements, and each one adds a
+     * second full Xray instance for the country probe. With 16 workers that is 32 live Go
+     * runtimes, which is enough for the system to kill the app mid-test.
      */
     private const val MAX_CONCURRENT_PROBES = 2
     private val probeSlots = java.util.concurrent.Semaphore(MAX_CONCURRENT_PROBES, true)
+
+    /**
+     * How long a probe waits for a free slot. Waiting is deliberate: returning null when the
+     * slots are busy silently dropped the country for two thirds of a 122-profile batch.
+     * Giving up only after this long keeps a stuck batch finite.
+     */
+    private const val PROBE_SLOT_TIMEOUT_MS = 20_000L
 
     /**
      * Returns the raw country reported by the IP API for `speedtestConfigJson`, or null when the
@@ -50,10 +56,14 @@ object OutboundCountryProbe {
      */
     fun probe(speedtestConfigJson: String, guid: String): String? {
         val port = acquirePort() ?: return null
-        // Waiting here instead of starting another runtime is the whole point: an unbounded
-        // probe spawns one Xray per profile on top of the delay measurement's own instance.
-        if (!probeSlots.tryAcquire()) {
+        // Queue for a slot instead of giving up: skipping the probe is what left most profiles
+        // without a country. The wait is bounded so one stalled core cannot block the batch.
+        val acquired = runCatching {
+            probeSlots.tryAcquire(PROBE_SLOT_TIMEOUT_MS, java.util.concurrent.TimeUnit.MILLISECONDS)
+        }.getOrDefault(false)
+        if (!acquired) {
             releasePort(port)
+            LogUtil.w(AppConfig.TAG, "RealPing egress-country probe: no slot for guid=$guid")
             return null
         }
         var controller: CoreController? = null

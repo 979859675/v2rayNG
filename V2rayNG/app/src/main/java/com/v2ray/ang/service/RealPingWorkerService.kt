@@ -22,7 +22,10 @@ import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
-import java.util.concurrent.Executors
+import java.util.concurrent.LinkedBlockingQueue
+import java.util.concurrent.ThreadFactory
+import java.util.concurrent.ThreadPoolExecutor
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 
 internal object RealPingExecutionLimiter {
@@ -54,7 +57,25 @@ class RealPingWorkerService(
 ) {
     private val job = SupervisorJob()
     private val concurrency = SettingsManager.getRealPingConcurrency()
-    private val dispatcher = Executors.newFixedThreadPool(if (onlyTcp) concurrency * 2 else concurrency).asCoroutineDispatcher()
+    private val threadCount = if (onlyTcp) concurrency * 2 else concurrency
+
+    /**
+     * Threads must be reclaimable after a cancelled batch.
+     *
+     * `measureOutboundDelay` is a JNI call that cannot be interrupted: a profile whose TLS
+     * handshake times out keeps its worker thread for the whole timeout. A fixed pool therefore
+     * stayed alive after the service called `stopSelf()`, holding a live Go runtime per thread,
+     * and the process was killed once enough of them accumulated.
+     */
+    private val executor = ThreadPoolExecutor(
+        0,
+        threadCount,
+        30L,
+        TimeUnit.SECONDS,
+        LinkedBlockingQueue<Runnable>(),
+        ThreadFactory { runnable -> Thread(runnable, "real-ping-worker").apply { isDaemon = true } },
+    ).apply { allowCoreThreadTimeOut(true) }
+    private val dispatcher = executor.asCoroutineDispatcher()
     private val scope = CoroutineScope(job + dispatcher + CoroutineName("RealPingBatchWorker"))
 
     private val runningCount = AtomicInteger(0)
@@ -109,10 +130,14 @@ class RealPingWorkerService(
     }
 
     private fun close() {
-        try {
-            dispatcher.close()
-        } catch (_: Throwable) {
-            // ignore
+        runCatching { dispatcher.close() }
+        runCatching {
+            // A thread parked inside JNI ignores interruption, so let it drain instead of
+            // keeping a core-sized pool alive for the rest of the process lifetime.
+            executor.shutdown()
+            if (!executor.awaitTermination(2, TimeUnit.SECONDS)) {
+                executor.shutdownNow()
+            }
         }
     }
 
