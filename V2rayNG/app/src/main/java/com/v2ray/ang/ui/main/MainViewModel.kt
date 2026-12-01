@@ -288,15 +288,25 @@ class MainViewModel(
                 (groupDataCache.keys + groupUiFlows.keys).distinct()
             }
         }
+        // Only groups that actually hold one of the drained profiles are rebuilt. An all-groups
+        // run drains a few results every 500 ms, and rebuilding every cached group on each tick
+        // made a large library do far more work than the test did.
+        val changedGroupIds = withContext(ioDispatcher) {
+            val guids = updates.keys
+            targetGroupIds.filter { groupId ->
+                sourceGuidList(groupId).any { it in guids }
+            }
+        }
+        if (changedGroupIds.isEmpty()) return
         cacheMutex.withLock {
-            targetGroupIds.forEach { groupId ->
+            changedGroupIds.forEach { groupId ->
                 groupDataCache[groupId]?.let { cached ->
                     groupDataCache[groupId] = applyTestDelayResults(cached, updates)
                 }
             }
         }
         if (testRequests.bulk?.id != request.id) return
-        targetGroupIds.forEach { groupId ->
+        changedGroupIds.forEach { groupId ->
             mutableServerGroupState(groupId).update { current ->
                 current.copy(
                     servers = applyTestDelayResults(current.servers, updates),
@@ -305,6 +315,9 @@ class MainViewModel(
             }
         }
     }
+
+    /** Persisted guid order for [groupId], including favorite folders. */
+    private fun sourceGuidList(groupId: String): List<String> = dataSource.getServerGuidList(groupId)
 
     internal fun formatStatus(status: MainStatus): String = when (status) {
         MainStatus.Disconnected -> dataSource.getString(R.string.connection_not_connected)
@@ -874,12 +887,20 @@ class MainViewModel(
     }
 
     private fun sortByTestResultsInternal(scope: BulkScope) {
-        val subs = when {
-            scope == BulkScope.AllGroups -> storageGroupIdsForBulkAction(uiState.value.groups)
-            storageGroupId(uiState.value.selectedGroupId).isEmpty() -> dataSource.getSubsList()
-            else -> listOf(storageGroupId(uiState.value.selectedGroupId))
+        val state = uiState.value
+        // Favorite folders hold their order in the folder payload, so they must go through the
+        // group-level API; asking for a subscription list would silently skip them.
+        val groups = when {
+            scope == BulkScope.AllGroups -> state.groups.map { it.id }.filter { it.isNotEmpty() }
+            else -> listOf(state.selectedGroupId)
         }
-        subs.forEach { dataSource.sortByTestResultsForSub(it) }
+        groups.forEach { groupId ->
+            when {
+                isFavoriteGroupId(groupId) -> dataSource.sortGroupByTestResults(groupId)
+                groupId.isEmpty() -> dataSource.getSubsList().forEach { dataSource.sortByTestResultsForSub(it) }
+                else -> dataSource.sortGroupByTestResults(groupId)
+            }
+        }
     }
 
     fun subscriptionIdChanged(id: String) {
@@ -1145,13 +1166,22 @@ class MainViewModel(
         val request = testRequests.completeBulk(requestId) ?: return
         CrashLogStore.event("test finished: scope=${request.scope}")
         resetTestStatus()
+        // Capture where the user is looking before the list is reordered, so the profile they
+        // were watching can be scrolled back into view instead of jumping to the top.
+        val keepVisible = _uiState.value.selectedGuid?.let { LocateTarget(request.groupId, it) }
         viewModelScope.launch(ioDispatcher) {
             try {
-                if (request.scope == BulkScope.AllGroups) {
-                    applyAutoPreferencesAfterAllGroupsTest()
+                if (dataSource.getAutoRemoveInvalidAfterTest()) {
+                    removeInvalidAfterTest(request)
+                }
+                if (dataSource.getAutoSortAfterTest()) {
+                    sortAfterTest(request)
                 }
                 cacheMutex.withLock { groupDataCache.clear() }
                 reloadAllGroups(_uiState.value.groups.map { it.id })
+                if (keepVisible != null) {
+                    _uiState.update { it.copy(locateTarget = keepVisible) }
+                }
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (error: Exception) {
@@ -1163,18 +1193,32 @@ class MainViewModel(
         }
     }
 
+    private fun removeInvalidAfterTest(request: MainTestRequests.Bulk) {
+        if (request.scope == BulkScope.AllGroups) {
+            storageGroupIdsForBulkAction(uiState.value.groups)
+                .forEach { dataSource.removeInvalidServersInGroup(it) }
+            return
+        }
+        dataSource.removeInvalidServersInGroup(storageGroupId(request.groupId))
+    }
+
     /**
-     * The service applies these preferences per subscription, which would skip local profiles.
-     * An all-groups run applies them once for every group instead.
+     * Reorders whatever the finished run measured.
+     *
+     * The test service used to sort per subscription while it ran, which silently skipped local
+     * profiles, the "all groups" tab and favorite folders. Working from the request scope here
+     * gives single-group and all-groups runs the same behaviour, including folders.
      */
-    private fun applyAutoPreferencesAfterAllGroupsTest() {
-        val groupIds = storageGroupIdsForBulkAction(uiState.value.groups)
-        if (dataSource.getAutoRemoveInvalidAfterTest()) {
-            groupIds.forEach { dataSource.removeInvalidServersInGroup(it) }
+    private fun sortAfterTest(request: MainTestRequests.Bulk) {
+        if (request.scope == BulkScope.AllGroups) {
+            // The "all groups" tab has no stored order, so every group it draws is sorted.
+            uiState.value.groups
+                .map { it.id }
+                .filter { it.isNotEmpty() }
+                .forEach { dataSource.sortGroupByTestResults(it) }
+            return
         }
-        if (dataSource.getAutoSortAfterTest()) {
-            groupIds.forEach { dataSource.sortByTestResultsForSub(it) }
-        }
+        dataSource.sortGroupByTestResults(request.groupId)
     }
 
     fun triggerLocateSelectedServer() {

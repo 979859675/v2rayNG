@@ -340,7 +340,7 @@ fun SubSettingScreen(
         var updateSubscription by rememberMmkvBool(AppConfig.PREF_UPDATE_SUBSCRIPTION, false)
         var autoTestAfterUpdateSubscription by rememberMmkvBool(AppConfig.PREF_AUTO_TEST_AFTER_UPDATE_SUBSCRIPTION, false)
         var autoRemoveInvalidAfterTest by rememberMmkvBool(AppConfig.PREF_AUTO_REMOVE_INVALID_AFTER_TEST, false)
-        var autoSortAfterTest by rememberMmkvBool(AppConfig.PREF_AUTO_SORT_AFTER_TEST, false)
+        var autoSortAfterTest by rememberMmkvBool(AppConfig.PREF_AUTO_SORT_AFTER_TEST, true)
 
         AlertDialog(
             onDismissRequest = { showUpdateDialog = false },
@@ -364,11 +364,12 @@ fun SubSettingScreen(
                         enabled = autoTestAfterUpdateSubscription,
                         onCheckedChange = { autoRemoveInvalidAfterTest = it }
                     )
+                    // Sorting applies to every test, not only the one that follows an update,
+                    // so it must not stay disabled while the update switch is off.
                     SettingsSwitchItem(
                         title = stringResource(R.string.title_pref_auto_sort_after_test),
                         summary = stringResource(R.string.summary_pref_auto_sort_after_test),
                         checked = autoSortAfterTest,
-                        enabled = autoTestAfterUpdateSubscription,
                         onCheckedChange = { autoSortAfterTest = it }
                     )
                 }

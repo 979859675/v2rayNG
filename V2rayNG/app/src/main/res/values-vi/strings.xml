@@ -203,7 +203,7 @@
     <string name="title_pref_auto_remove_invalid_after_test">Tự động xóa cấu hình không hợp lệ sau khi kiểm tra</string>
     <string name="summary_pref_auto_remove_invalid_after_test">Kết quả kiểm tra có thể không chính xác; cấu hình đã xóa không thể khôi phục.</string>
     <string name="title_pref_auto_sort_after_test">Tự động sắp xếp sau khi kiểm tra</string>
-    <string name="summary_pref_auto_sort_after_test">Kết quả kiểm tra có thể không chính xác;</string>
+    <string name="summary_pref_auto_sort_after_test">Sau mỗi lần kiểm tra, danh sách được xếp từ nhanh nhất. Hồ sơ lỗi và chưa kiểm tra nằm cuối.</string>
 
     <string name="title_mux_settings">Cài đặt Mux</string>
     <string name="title_pref_mux_enabled">Bật Mux</string>

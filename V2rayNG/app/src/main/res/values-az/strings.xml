@@ -203,7 +203,7 @@
     <string name="title_pref_auto_remove_invalid_after_test">Sınaqdan sonra yararsız konfiqurasiyaları avtomatik sil</string>
     <string name="summary_pref_auto_remove_invalid_after_test">Sınaq nəticələri dəqiq olmaya bilər; silinmiş konfiqurasiyanı bərpa etmək mümkün deyil.</string>
     <string name="title_pref_auto_sort_after_test">Sınaqdan sonra avtomatik çeşidlə</string>
-    <string name="summary_pref_auto_sort_after_test">Sınaq nəticələri dəqiq olmaya bilər;</string>
+    <string name="summary_pref_auto_sort_after_test">Hər sınaqdan sonra siyahı ən sürətlidən sıralanır. Uğursuz və sınanmamış profillər sonda gəlir.</string>
 
     <string name="title_mux_settings">Mux Tənzimləmələri</string>
     <string name="title_pref_mux_enabled">Mux-ı aktivləşdir</string>

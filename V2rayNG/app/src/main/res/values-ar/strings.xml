@@ -203,7 +203,7 @@
     <string name="title_pref_auto_remove_invalid_after_test">حذف الإعدادات غير الصالحة تلقائياً بعد الاختبار</string>
     <string name="summary_pref_auto_remove_invalid_after_test">قد لا تكون نتائج الاختبار دقيقة؛ لا يمكن استعادة الإعدادات المحذوفة.</string>
     <string name="title_pref_auto_sort_after_test">الفرز تلقائياً بعد الاختبار</string>
-    <string name="summary_pref_auto_sort_after_test">قد لا تكون نتائج الاختبار دقيقة؛</string>
+    <string name="summary_pref_auto_sort_after_test">بعد كل اختبار تُرتَّب القائمة من الأسرع. الملفات الفاشلة وغير المختبَرة تأتي في النهاية.</string>
 
     <string name="title_mux_settings">إعدادات Mux</string>
     <string name="title_pref_mux_enabled">تمكين Mux</string>

@@ -203,7 +203,7 @@
     <string name="title_pref_auto_remove_invalid_after_test">測試後自動刪除無效設定</string>
     <string name="summary_pref_auto_remove_invalid_after_test">測試結果可能不準確，且已刪除的設定無法復原</string>
     <string name="title_pref_auto_sort_after_test">測試後自動排序</string>
-    <string name="summary_pref_auto_sort_after_test">測試結果可能不準確</string>
+    <string name="summary_pref_auto_sort_after_test">每次測試結束後按延遲由快到慢重新排列，失敗和未測試的排在最後</string>
 
     <string name="title_mux_settings">Mux 設定</string>
     <string name="title_pref_mux_enabled">啟用 Mux 多路復用</string>

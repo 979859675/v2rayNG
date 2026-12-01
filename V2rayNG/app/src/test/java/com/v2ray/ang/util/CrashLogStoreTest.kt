@@ -164,6 +164,45 @@ class CrashLogStoreTest {
     }
 
     @Test
+    fun abruptExitReportsTheSystemReasonWhenAvailable() {
+        val exit = ProcessExit(
+            reason = 3,
+            label = "REASON_LOW_MEMORY",
+            description = null,
+            importance = 100,
+            timestampMillis = 1_764_000_000_000,
+            rssBytes = 900L * 1024 * 1024,
+            pssBytes = 800L * 1024 * 1024,
+        )
+
+        val text = describeAbruptExit(
+            ForegroundMarker(29944, "2026-12-01 23:01:38.743"),
+            pidUnknown = false,
+            exit = exit,
+        )
+
+        assertNotNull(text)
+        assertTrue(text!!.contains("REASON_LOW_MEMORY"))
+        assertTrue(text.contains("ran out of memory"))
+        assertTrue(text.contains("900 MB"))
+        // The old wording offered three guesses; a recorded reason must replace them.
+        assertFalse(text.contains("native crash, low-memory kill"))
+    }
+
+    @Test
+    fun abruptExitSaysSoWhenThePlatformHasNoReason() {
+        val text = describeAbruptExit(
+            ForegroundMarker(29944, "2026-12-01 23:01:38.743"),
+            pidUnknown = false,
+            exit = null,
+        )
+
+        assertNotNull(text)
+        assertTrue(text!!.contains("does not"))
+        assertFalse(text.contains("REASON_"))
+    }
+
+    @Test
     fun mainProcessGuardRejectsSecondaryProcessNames() {
         // :daemon runs the VPN service and :tasks runs ping workers; neither owns the UI.
         assertTrue(isMainProcessName("com.v2ray.ang.edt", "com.v2ray.ang.edt"))

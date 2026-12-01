@@ -50,8 +50,20 @@ object CrashLogStore {
     @Volatile
     private var processLabel = "unknown"
 
+    /** Application context, kept only so the exit probe can reach ActivityManager. */
+    private var currentContext: Context? = null
+
     private val dirLock = Any()
     private val startedActivities = AtomicInteger(0)
+
+    /** Single worker so trail lines stay in the order the app produced them. */
+    private val traceExecutor = java.util.concurrent.Executors.newSingleThreadExecutor { runnable ->
+        Thread(runnable, "crash-trace").apply {
+            isDaemon = true
+            priority = Thread.MIN_PRIORITY
+        }
+    }
+    private const val TRACE_FLUSH_TIMEOUT_MS = 300L
 
     /** Must run in [Application.onCreate] so the handler exists before any screen is drawn. */
     fun install(application: Application) {
@@ -66,6 +78,7 @@ object CrashLogStore {
         val isMainProcess = isMainProcessName(processName, application.packageName)
         mainProcess = isMainProcess
         processLabel = processName ?: "unknown"
+        currentContext = application.applicationContext
         if (isMainProcess) {
             reportAbruptExit(dir, processName == null)
         }
@@ -73,7 +86,9 @@ object CrashLogStore {
         val previous = Thread.getDefaultUncaughtExceptionHandler()
         Thread.setDefaultUncaughtExceptionHandler { thread, error ->
             // The failing thread dies right after this handler returns; write before delegating.
+            appendTraceLine(dir, "${now()} [${processShortName()}] uncaught on ${thread.name}: ${error.javaClass.name}")
             record(dir, "uncaught", error, crashedProcess = true)
+            flushTrace()
             previous?.uncaughtException(thread, error)
         }
 
@@ -103,19 +118,60 @@ object CrashLogStore {
      * Records what the app was doing. The line goes to logcat and, more importantly, to a
      * rolling file: logcat rotates and may even be unreadable for a native crash, so the file is
      * the only trail that survives the process.
+     *
+     * The file work happens on a dedicated thread. Three processes share one `write.lock`, so a
+     * synchronous write here could park the main thread behind `:daemon` while the user is
+     * tapping through the UI.
      */
     fun event(message: String) {
         runCatching { Log.println(Log.INFO, CORE_TAG, message) }
-        val dir = crashDir ?: return
+        queueTraceLine(message)
+    }
+
+    /**
+     * Appends one already-timestamped line to the trail. Used for the crash handler, which must
+     * flush before the process dies rather than waiting for the queue.
+     */
+    private fun appendTraceLine(dir: File, line: String) {
         runCatching {
             synchronized(dirLock) {
                 withProcessLock(dir) {
                     val file = dir.resolve(TRACE_FILE)
-                    val previous = if (file.exists()) runCatching { file.readLines() }.getOrDefault(emptyList()) else emptyList()
-                    val next = (previous + "${now()} $message").takeLast(MAX_TRACE_LINES)
+                    val previous = if (file.exists()) {
+                        runCatching { file.readLines() }.getOrDefault(emptyList())
+                    } else {
+                        emptyList()
+                    }
+                    val next = (previous + line).takeLast(MAX_TRACE_LINES)
                     file.writeText(next.joinToString("\n") + "\n")
                 }
             }
+        }
+    }
+
+    /** Serializes trail writes off the calling thread; ordering is preserved by the single worker. */
+    private fun queueTraceLine(message: String) {
+        val dir = crashDir ?: return
+        // Three processes append to this file; without a label their lines are indistinguishable
+        // and a UI stall reads like a worker event.
+        val line = "${now()} [${processShortName()}] $message"
+        runCatching {
+            traceExecutor.execute { appendTraceLine(dir, line) }
+        }.onFailure {
+            // A rejected task during shutdown must not lose the line silently.
+            appendTraceLine(dir, line)
+        }
+    }
+
+    /**
+     * Blocks briefly so a dying process still gets its trail written. The latch is queued behind
+     * every line already submitted, so it completes only once those are on disk.
+     */
+    internal fun flushTrace(timeoutMs: Long = TRACE_FLUSH_TIMEOUT_MS) {
+        runCatching {
+            val done = java.util.concurrent.CountDownLatch(1)
+            traceExecutor.execute { done.countDown() }
+            done.await(timeoutMs, java.util.concurrent.TimeUnit.MILLISECONDS)
         }
     }
 
@@ -207,7 +263,9 @@ object CrashLogStore {
         val text = runCatching { marker.readText() }.getOrDefault("")
         runCatching { marker.delete() }
         val parsed = parseForegroundMarker(text)
-        val explanation = describeAbruptExit(parsed, pidUnknown) ?: return
+        // The marker only proves the session vanished. Ask the platform why it died.
+        val exit = ProcessExitProbe.latest(currentContext)
+        val explanation = describeAbruptExit(parsed, pidUnknown, exit) ?: return
         abruptExitReported = true
         record(
             dir,
@@ -223,6 +281,13 @@ object CrashLogStore {
             // Only the main process reaches here, so the pid identifies the instance that died.
             dir.resolve(FOREGROUND_FILE).writeText("${android.os.Process.myPid()}\n${now()}")
         }
+    }
+
+    /** ":daemon", ":tasks", ":bg" or "main"; keeps each trail line short. */
+    private fun processShortName(): String {
+        val label = processLabel
+        val colon = label.indexOf(':')
+        return if (colon >= 0) label.substring(colon) else "main"
     }
 
     /** Best-effort current process name; null when the platform does not expose it. */
@@ -336,18 +401,28 @@ internal fun parseForegroundMarker(text: String): ForegroundMarker {
  * carries no usable time. Only the main process reaches this code, so the session really was
  * the UI and it really did disappear.
  */
-internal fun describeAbruptExit(marker: ForegroundMarker, pidUnknown: Boolean): String? {
+internal fun describeAbruptExit(
+    marker: ForegroundMarker,
+    pidUnknown: Boolean,
+    exit: ProcessExit? = null,
+): String? {
     if (marker.startedAt.isEmpty()) return null
-    return when {
-        pidUnknown -> "The previous session never recorded how it ended, and no Java\n" +
-            "exception was caught."
-        marker.pid == null || marker.pid <= 0 -> "Last session started at ${marker.startedAt} and never\n" +
-            "returned to the background. No Java exception was caught."
+    val opening = when {
+        pidUnknown -> "The previous session never recorded how it ended."
+        marker.pid == null || marker.pid <= 0 ->
+            "Last session started at ${marker.startedAt} and never returned to the\nbackground."
         else -> "Last session started at ${marker.startedAt} in pid ${marker.pid} and never\n" +
-            "returned to the background or wrote a Java exception. The UI process was in\n" +
-            "the foreground, so it was killed: native crash, low-memory kill, or a vendor\n" +
-            "battery policy."
+            "returned to the background."
     }
+    if (exit == null) {
+        // Android 10 and older have no exit history; say so instead of guessing.
+        return "$opening No Java exception was caught, and this Android version does not\n" +
+            "report the kill reason."
+    }
+    val reason = "${exit.label} (${ProcessExitProbe.reasonHint(exit.label)})"
+    val memory = exit.rssBytes.takeIf { it > 0 }?.let { "\nRSS at death: ${it / (1024 * 1024)} MB." }.orEmpty()
+    val detail = exit.description?.let { "\nSystem said: $it" }.orEmpty()
+    return "$opening No Java exception was caught. The system recorded:\n$reason$detail$memory"
 }
 
 /** One stored entry; the trailing marker lets the next write split the file without parsing it. */

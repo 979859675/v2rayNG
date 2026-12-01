@@ -195,13 +195,25 @@ class MainRepository(
         MmkvManager.decodeSettingsBool(AppConfig.PREF_AUTO_REMOVE_INVALID_AFTER_TEST, false)
 
     override fun getAutoSortAfterTest(): Boolean =
-        MmkvManager.decodeSettingsBool(AppConfig.PREF_AUTO_SORT_AFTER_TEST, false)
+        MmkvManager.decodeSettingsBool(AppConfig.PREF_AUTO_SORT_AFTER_TEST, true)
 
     override fun clearAllTestDelayResults(guids: List<String>) =
         MmkvManager.clearAllTestDelayResults(guids)
 
     override fun sortByTestResultsForSub(subId: String) {
         AngConfigManager.sortByTestResultsForSub(subId)
+    }
+
+    override fun sortGroupByTestResults(groupId: String) {
+        val folderId = favoriteFolderId(groupId)
+        if (folderId != null) {
+            AngConfigManager.sortByTestResultsForFavoriteFolder(folderId)
+            return
+        }
+        // The "all groups" tab has no stored order of its own; every group it renders is sorted
+        // separately by the caller, so there is nothing to write here.
+        if (groupId.isEmpty()) return
+        AngConfigManager.sortByTestResultsForSub(groupId)
     }
 
     override fun getSubsList(): List<String> = MmkvManager.decodeSubsList()

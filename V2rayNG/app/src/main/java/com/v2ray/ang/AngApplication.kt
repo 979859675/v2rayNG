@@ -10,6 +10,7 @@ import com.v2ray.ang.handler.MmkvManager
 import com.v2ray.ang.handler.SettingsManager
 import com.v2ray.ang.ui.compose.ThemeManager
 import com.v2ray.ang.util.CrashLogStore
+import com.v2ray.ang.util.MemoryPressureRecorder
 
 class AngApplication : Application() {
     companion object {
@@ -58,6 +59,10 @@ class AngApplication : Application() {
         // Initialize theme state from MMKV
         CrashLogStore.step("theme")
         ThemeManager.refresh()
+
+        // A low-memory kill leaves no exception; this is the only warning before it happens.
+        CrashLogStore.step("memory pressure hook")
+        MemoryPressureRecorder.install(this)
         CrashLogStore.step("onCreate done")
     }
 }
