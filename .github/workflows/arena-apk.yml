@@ -111,7 +111,14 @@ jobs:
             --prerelease
           # Every build was marked prerelease, so the repository's /releases/latest link never
           # resolved and looked like a 404. Promote this build to the latest full release.
-          gh api -X PATCH "repos/${GITHUB_REPOSITORY}/releases/tags/$tag" \
-            -F prerelease=false > /dev/null
+          # The API only resolves releases by tag for GET; PATCH needs the numeric id.
+          release_id=$(gh api "repos/${GITHUB_REPOSITORY}/releases?per_page=20" \
+            --jq ".[] | select(.tag_name == \"$tag\") | .id")
+          if [ -n "$release_id" ]; then
+            gh api -X PATCH "repos/${GITHUB_REPOSITORY}/releases/$release_id" \
+              -F prerelease=false > /dev/null
+          else
+            echo "warning: could not find the release id for $tag; leaving it prerelease"
+          fi
           echo "RELEASE_TAG=$tag" >> $GITHUB_ENV
           echo "https://github.com/${GITHUB_REPOSITORY}/releases/tag/$tag"
