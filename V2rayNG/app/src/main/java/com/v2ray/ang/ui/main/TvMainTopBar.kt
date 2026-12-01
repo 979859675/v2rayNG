@@ -84,6 +84,7 @@ internal fun TvMainTopBar(
     onOpenDrawer: () -> Unit,
     onMoveDown: () -> Boolean,
     onAction: (MainAction) -> Unit,
+    onBulkDelete: (TvBulkDeleteTarget) -> Unit,
     onBulkScope: (MainMoreMenuAction) -> Unit,
     onFavoriteFolders: () -> Unit
 ) {
