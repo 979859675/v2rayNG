@@ -11,6 +11,7 @@ import com.v2ray.ang.extension.isNotNullEmpty
 import com.v2ray.ang.handler.MmkvManager
 import com.v2ray.ang.handler.SettingsManager
 import com.v2ray.ang.handler.SpeedtestManager
+import com.v2ray.ang.util.CrashLogStore
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineName
 import kotlinx.coroutines.CoroutineScope
@@ -73,8 +74,12 @@ class RealPingWorkerService(
                     if (scope.isActive) {
                         onEvent(RealPingEvent.Result(guid, result.delayMillis, result.country))
                     }
-                } catch (_: Throwable) {
-                    // ignore
+                } catch (error: Throwable) {
+                    // Ignoring a probe failure is correct, but an Error (native crash, OOM) is
+                    // not a probe failure and must leave a trail.
+                    if (error !is Exception) {
+                        CrashLogStore.record(context, "ping worker", error)
+                    }
                 } finally {
                     val count = totalCount.decrementAndGet()
                     val left = runningCount.decrementAndGet()

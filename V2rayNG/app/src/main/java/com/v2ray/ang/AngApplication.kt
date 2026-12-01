@@ -39,17 +39,25 @@ class AngApplication : Application() {
         // Install the crash handler first so a failure during startup is still recorded.
         CrashLogStore.install(this)
 
+        // A process that dies during startup leaves nothing behind, so each step is logged.
+        // These lines are what identify the step a native crash happened in.
+        CrashLogStore.step("mmkv")
         MmkvManager.initialize(this)
 
+        CrashLogStore.step("locale")
         AppLocaleManager.initialize(this)
 
         // Initialize WorkManager with the custom configuration
+        CrashLogStore.step("workmanager")
         WorkManager.initialize(this, workManagerConfiguration)
 
         // Ensure critical preference defaults are present in MMKV early
+        CrashLogStore.step("settings")
         SettingsManager.initApp(this)
 
         // Initialize theme state from MMKV
+        CrashLogStore.step("theme")
         ThemeManager.refresh()
+        CrashLogStore.step("onCreate done")
     }
 }

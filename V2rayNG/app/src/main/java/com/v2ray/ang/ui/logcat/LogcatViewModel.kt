@@ -53,10 +53,16 @@ class LogcatViewModel(application: Application) : BaseViewModel(application) {
             }.mapIndexed { index, line ->
                 if (index == 0) "System crash buffer $line" else line
             }
+            // The activity trail is the only record when a native crash rotated logcat away.
+            val trace = withContext(Dispatchers.IO) {
+                CrashLogStore.readTrace(app)
+            }.asReversed().mapIndexed { index, line ->
+                if (index == 0) "Activity trail (newest first) $line" else line
+            }
             val live = readLiveLogcat()
             logsetsAll.clear()
-            // Newest first: persisted entries, then the system crash buffer, then live logcat.
-            logsetsAll.addAll(crashEntries + systemCrashes + live)
+            // Newest first: stored crashes, system crash buffer, activity trail, then live logcat.
+            logsetsAll.addAll(crashEntries + systemCrashes + trace + live)
             applyFilter()
         }
     }

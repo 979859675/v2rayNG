@@ -1,7 +1,9 @@
 package com.v2ray.ang.util
 
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNotNull
+import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
@@ -130,5 +132,43 @@ class CrashLogStoreTest {
         )
 
         assertTrue(selectCrashBufferLines(lines, "com.v2ray.ang.edt").isEmpty())
+    }
+
+    @Test
+    fun foregroundMarkerParsesPidAndTime() {
+        val marker = parseForegroundMarker("23807\n2026-12-01 22:33:06.349")
+
+        assertEquals(23807, marker.pid)
+        assertEquals("2026-12-01 22:33:06.349", marker.startedAt)
+    }
+
+    @Test
+    fun legacyMarkerWithoutPidStillParses() {
+        val marker = parseForegroundMarker("2026-12-01 22:33:06.349")
+
+        assertNull(marker.pid)
+        assertEquals("2026-12-01 22:33:06.349", marker.startedAt)
+    }
+
+    @Test
+    fun abruptExitExplainsTheKillAndNothingElse() {
+        val text = describeAbruptExit(
+            ForegroundMarker(23807, "2026-12-01 22:33:06.349"),
+            pidUnknown = false,
+        )
+
+        assertNotNull(text)
+        assertTrue(text!!.contains("pid 23807"))
+        assertTrue(text.contains("2026-12-01 22:33:06.349"))
+        assertNull(describeAbruptExit(ForegroundMarker(null, ""), pidUnknown = false))
+    }
+
+    @Test
+    fun mainProcessGuardRejectsSecondaryProcessNames() {
+        // :daemon runs the VPN service and :tasks runs ping workers; neither owns the UI.
+        assertTrue(isMainProcessName("com.v2ray.ang.edt", "com.v2ray.ang.edt"))
+        assertFalse(isMainProcessName("com.v2ray.ang.edt:daemon", "com.v2ray.ang.edt"))
+        assertFalse(isMainProcessName("com.v2ray.ang.edt:tasks", "com.v2ray.ang.edt"))
+        assertFalse(isMainProcessName("com.v2ray.ang.edt:bg", "com.v2ray.ang.edt"))
     }
 }

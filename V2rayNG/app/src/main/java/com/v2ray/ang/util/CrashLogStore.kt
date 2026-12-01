@@ -25,6 +25,9 @@ object CrashLogStore {
     private const val DIR_NAME = "crash"
     private const val FILE_NAME = "crashes.txt"
     private const val MARKER_FILE = "notified.txt"
+    private const val LOCK_FILE = "write.lock"
+    private const val TRACE_FILE = "trace.txt"
+    private const val MAX_TRACE_LINES = 300
     private const val FOREGROUND_FILE = "foreground.txt"
     private const val MAX_ENTRIES = 20
     private const val MAX_ENTRY_CHARS = 12_000
@@ -41,6 +44,12 @@ object CrashLogStore {
     @Volatile
     private var abruptExitReported = false
 
+    @Volatile
+    private var mainProcess = true
+
+    @Volatile
+    private var processLabel = "unknown"
+
     private val dirLock = Any()
     private val startedActivities = AtomicInteger(0)
 
@@ -50,7 +59,16 @@ object CrashLogStore {
         val dir = File(application.filesDir, DIR_NAME)
         crashDir = dir
 
-        reportAbruptExit(dir)
+        // Every app process shares filesDir. Secondary processes (:daemon runs the VPN service,
+        // :tasks runs ping workers) start while the UI is alive, so only the main process may
+        // write or interpret the foreground marker. Otherwise a healthy session looks crashed.
+        val processName = currentProcessName()
+        val isMainProcess = isMainProcessName(processName, application.packageName)
+        mainProcess = isMainProcess
+        processLabel = processName ?: "unknown"
+        if (isMainProcess) {
+            reportAbruptExit(dir, processName == null)
+        }
 
         val previous = Thread.getDefaultUncaughtExceptionHandler()
         Thread.setDefaultUncaughtExceptionHandler { thread, error ->
@@ -59,7 +77,7 @@ object CrashLogStore {
             previous?.uncaughtException(thread, error)
         }
 
-        application.registerActivityLifecycleCallbacks(object : Application.ActivityLifecycleCallbacks {
+        if (isMainProcess) application.registerActivityLifecycleCallbacks(object : Application.ActivityLifecycleCallbacks {
             override fun onActivityStarted(activity: Activity) {
                 if (startedActivities.incrementAndGet() == 1) markForeground(dir)
             }
@@ -75,15 +93,38 @@ object CrashLogStore {
             override fun onActivityDestroyed(activity: Activity) = Unit
         })
 
-        event("app start ${Build.VERSION.RELEASE} (sdk ${Build.VERSION.SDK_INT})")
+        event("app start $processLabel ${Build.VERSION.RELEASE} (sdk ${Build.VERSION.SDK_INT})")
     }
 
+    /** Marks a startup or lifecycle step, so the last line names the step that killed a process. */
+    fun step(name: String) = event("step: $name")
+
     /**
-     * Writes a breadcrumb to logcat's own ring buffer. Java crashes and the system both keep
-     * that buffer after the process dies, which is the only trail a native crash leaves.
+     * Records what the app was doing. The line goes to logcat and, more importantly, to a
+     * rolling file: logcat rotates and may even be unreadable for a native crash, so the file is
+     * the only trail that survives the process.
      */
     fun event(message: String) {
         runCatching { Log.println(Log.INFO, CORE_TAG, message) }
+        val dir = crashDir ?: return
+        runCatching {
+            synchronized(dirLock) {
+                withProcessLock(dir) {
+                    val file = dir.resolve(TRACE_FILE)
+                    val previous = if (file.exists()) runCatching { file.readLines() }.getOrDefault(emptyList()) else emptyList()
+                    val next = (previous + "${now()} $message").takeLast(MAX_TRACE_LINES)
+                    file.writeText(next.joinToString("\n") + "\n")
+                }
+            }
+        }
+    }
+
+    /** The tail of the activity trail, oldest first, for the Logcat screen. */
+    fun readTrace(context: Context, maxLines: Int = 120): List<String> {
+        val file = dirOf(context).resolve(TRACE_FILE)
+        if (!file.exists()) return emptyList()
+        val lines = runCatching { file.readLines() }.getOrDefault(emptyList())
+        return lines.takeLast(maxLines)
     }
 
     /** Records an exception that was caught; otherwise it would vanish in a release build. */
@@ -121,6 +162,7 @@ object CrashLogStore {
         synchronized(dirLock) {
             runCatching { dir.resolve(FILE_NAME).delete() }
             runCatching { dir.resolve(MARKER_FILE).delete() }
+            runCatching { dir.resolve(TRACE_FILE).delete() }
         }
         abruptExitReported = false
     }
@@ -159,21 +201,18 @@ object CrashLogStore {
      * the previous run vanished without a Java exception: a native crash, or the system killing
      * the process. Both are worth reporting, since Java cannot log them.
      */
-    private fun reportAbruptExit(dir: File) {
+    private fun reportAbruptExit(dir: File, pidUnknown: Boolean) {
         val marker = dir.resolve(FOREGROUND_FILE)
         if (!marker.exists()) return
-        val startedAt = runCatching { marker.readText().trim() }.getOrDefault("")
+        val text = runCatching { marker.readText() }.getOrDefault("")
         runCatching { marker.delete() }
-        if (startedAt.isEmpty()) return
+        val parsed = parseForegroundMarker(text)
+        val explanation = describeAbruptExit(parsed, pidUnknown) ?: return
         abruptExitReported = true
         record(
             dir,
             KIND_ABRUPT,
-            IllegalStateException(
-                "Last session started at $startedAt and never returned to the background.\n" +
-                    "No Java exception was caught, so this was a native crash or the system\n" +
-                    "killed the process. See the system crash buffer entries below."
-            ),
+            IllegalStateException(explanation),
             crashedProcess = true,
         )
     }
@@ -181,9 +220,25 @@ object CrashLogStore {
     private fun markForeground(dir: File) {
         runCatching {
             dir.mkdirs()
-            dir.resolve(FOREGROUND_FILE).writeText(now())
+            // Only the main process reaches here, so the pid identifies the instance that died.
+            dir.resolve(FOREGROUND_FILE).writeText("${android.os.Process.myPid()}\n${now()}")
         }
     }
+
+    /** Best-effort current process name; null when the platform does not expose it. */
+    internal fun currentProcessName(): String? = runCatching {
+        // /proc/<pid>/cmdline is readable by the app on every supported release and needs no
+        // version check; the platform helper is a fallback for odd vendors.
+        val fromProc = File("/proc/${android.os.Process.myPid()}/cmdline")
+            .readText()
+            .trimEnd('\u0000')
+            .takeIf { it.isNotEmpty() }
+        fromProc ?: if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            Application.getProcessName()
+        } else {
+            null
+        }
+    }.getOrNull()
 
     private fun clearForeground(dir: File) {
         runCatching { dir.resolve(FOREGROUND_FILE).delete() }
@@ -198,18 +253,37 @@ object CrashLogStore {
 
     private fun readEntries(file: File): List<String> {
         if (!file.exists()) return emptyList()
-        return splitCrashEntries(runCatching { file.readText() }.getOrDefault("")).asReversed()
+        return splitCrashEntries(
+            runCatching { withProcessLock(file.parentFile) { file.readText() } }.getOrDefault("")
+        ).asReversed()
     }
+
+    /**
+     * The VPN and worker processes write the same file as the UI, and `synchronized` only guards
+     * one process. A file lock keeps a concurrent append from truncating another process's entry.
+     */
+    private fun <T> withProcessLock(dir: File, block: () -> T): T? = runCatching {
+        dir.mkdirs()
+        java.io.RandomAccessFile(dir.resolve(LOCK_FILE), "rw").use { lockFile ->
+            val lock = lockFile.channel.lock()
+            try {
+                block()
+            } finally {
+                lock.release()
+            }
+        }
+    }.getOrNull()
 
     private fun record(dir: File, kind: String, error: Throwable, crashedProcess: Boolean) {
         // Persist first: LogUtil reads MMKV, which is not initialized during an early startup crash.
         runCatching {
             val file = dir.resolve(FILE_NAME)
             synchronized(dirLock) {
-                dir.mkdirs()
-                val entries = splitCrashEntries(if (file.exists()) file.readText() else "")
-                val next = (entries + formatEntry(kind, error, crashedProcess)).takeLast(MAX_ENTRIES)
-                file.writeText(next.joinToString("\n") + "\n")
+                withProcessLock(dir) {
+                    val entries = splitCrashEntries(if (file.exists()) file.readText() else "")
+                    val next = (entries + formatEntry(kind, error, crashedProcess)).takeLast(MAX_ENTRIES)
+                    file.writeText(next.joinToString("\n") + "\n")
+                }
             }
         }
         runCatching { Log.e(CORE_TAG, "Crash recorded ($kind)", error) }
@@ -235,6 +309,44 @@ object CrashLogStore {
         if (!abruptExitReported) return false
         abruptExitReported = false
         return true
+    }
+}
+
+/** Only the main process owns the UI; :daemon, :tasks and :bg start behind it. */
+internal fun isMainProcessName(processName: String?, packageName: String): Boolean =
+    processName == null || processName == packageName
+
+/** What the foreground marker remembers about the session that wrote it. */
+internal data class ForegroundMarker(val pid: Int?, val startedAt: String)
+
+/**
+ * Reads `"<pid>\n<date>"`. An older build wrote only the date, so a missing pid is valid and
+ * simply means the session predates the format.
+ */
+internal fun parseForegroundMarker(text: String): ForegroundMarker {
+    val lines = text.lines().map { it.trim() }.filter { it.isNotEmpty() }
+    if (lines.isEmpty()) return ForegroundMarker(null, "")
+    val firstAsPid = lines.first().toIntOrNull()
+    val startedAt = if (firstAsPid == null) lines.first() else lines.getOrElse(1) { "" }
+    return ForegroundMarker(firstAsPid, startedAt)
+}
+
+/**
+ * The explanation shown for a session that never closed cleanly, or null when the marker
+ * carries no usable time. Only the main process reaches this code, so the session really was
+ * the UI and it really did disappear.
+ */
+internal fun describeAbruptExit(marker: ForegroundMarker, pidUnknown: Boolean): String? {
+    if (marker.startedAt.isEmpty()) return null
+    return when {
+        pidUnknown -> "The previous session never recorded how it ended, and no Java\n" +
+            "exception was caught."
+        marker.pid == null || marker.pid <= 0 -> "Last session started at ${marker.startedAt} and never\n" +
+            "returned to the background. No Java exception was caught."
+        else -> "Last session started at ${marker.startedAt} in pid ${marker.pid} and never\n" +
+            "returned to the background or wrote a Java exception. The UI process was in\n" +
+            "the foreground, so it was killed: native crash, low-memory kill, or a vendor\n" +
+            "battery policy."
     }
 }
 
