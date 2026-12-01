@@ -77,11 +77,15 @@ jobs:
           echo "sdk.dir=$ANDROID_HOME" > local.properties
           chmod +x gradlew
           set -o pipefail
-          ./gradlew :app:testPlaystoreDebugUnitTest :app:compilePlaystoreDebugKotlin --stacktrace 2>&1 \
+          ./gradlew :app:testPlaystoreDebugUnitTest :app:compilePlaystoreDebugKotlin --stacktrace --console=plain 2>&1 \
             | tee /tmp/build.log
           status=$?
           if [ "$status" -ne 0 ]; then
-            echo "::error title=Kotlin compile or unit test failure::$(grep -E '^(e|w): file|FAILED|error:' /tmp/build.log | head -8 | tr '\n' '|' | tr -d '%')"
+            # The job log is not downloadable, so surface the cause as an annotation.
+            detail=$(grep -E '^e: |error:|FAILED|What went wrong|Execution failed|Caused by' /tmp/build.log | head -12)
+            if [ -z "$detail" ]; then detail=$(tail -n 25 /tmp/build.log); fi
+            detail=$(printf '%s' "$detail" | tr '\n' '|' | tr -d '%\r' | cut -c1-4000)
+            echo "::error title=Kotlin compile or unit test failure::${detail}"
           fi
           exit "$status"
 
