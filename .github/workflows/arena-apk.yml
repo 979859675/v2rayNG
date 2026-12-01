@@ -72,32 +72,32 @@ jobs:
             V2rayNG/gradle/wrapper/gradle-wrapper.properties
 
       - name: Validate unit tests and Kotlin compilation
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           cd V2rayNG
           echo "sdk.dir=$ANDROID_HOME" > local.properties
           chmod +x gradlew
-          set -o pipefail
-          ./gradlew :app:testPlaystoreDebugUnitTest :app:compilePlaystoreDebugKotlin --stacktrace --console=plain 2>&1 \
-            | tee /tmp/build.log
-          status=$?
-          if [ "$status" -ne 0 ]; then
-            # The raw job log is not downloadable, so publish the tail where the API can read it.
-            tail -n 400 /tmp/build.log > /tmp/tail.log
-            {
-              echo '```'
-              cat /tmp/tail.log
-              echo '```'
-            } >> "$GITHUB_STEP_SUMMARY"
-            body=$(python3 -c 'import json,sys;print(json.dumps({"body":"build failure log\n```\n"+open("/tmp/tail.log").read()[-60000:]+"\n```"}))')
-            curl -sS -X POST \
-              -H "Authorization: Bearer $GITHUB_TOKEN" \
-              -H 'Accept: application/vnd.github+json' \
-              -d "$body" \
-              "https://api.github.com/repos/$GITHUB_REPOSITORY/commits/$GITHUB_SHA/comments" || true
+          # GitHub runs this script with -e, so a failed pipeline must be captured explicitly.
+          if ./gradlew :app:testPlaystoreDebugUnitTest :app:compilePlaystoreDebugKotlin \
+              --stacktrace --console=plain > /tmp/build.log 2>&1; then
+            tail -n 5 /tmp/build.log
+            exit 0
           fi
-          exit "$status"
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          echo "Gradle failed; publishing the log tail where the API can read it."
+          tail -n 400 /tmp/build.log > /tmp/tail.log
+          {
+            echo '```'
+            cat /tmp/tail.log
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+          python3 -c 'import json,os;open("/tmp/c.json","w").write(json.dumps({"body":"build failure log\n```\n"+open("/tmp/tail.log").read()[-60000:]+"\n```"}))'
+          curl -sS -X POST \
+            -H "Authorization: Bearer $GITHUB_TOKEN" \
+            -H 'Accept: application/vnd.github+json' \
+            --data-binary @/tmp/c.json \
+            "https://api.github.com/repos/$GITHUB_REPOSITORY/commits/$GITHUB_SHA/comments" || true
+          exit 1
 
       - name: Build debug APK
         run: |
