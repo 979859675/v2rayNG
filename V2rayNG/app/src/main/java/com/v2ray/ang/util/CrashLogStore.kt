@@ -253,9 +253,9 @@ object CrashLogStore {
 
     private fun readEntries(file: File): List<String> {
         if (!file.exists()) return emptyList()
-        return splitCrashEntries(
-            runCatching { withProcessLock(file.parentFile) { file.readText() } }.getOrDefault("")
-        ).asReversed()
+        // The lock helper yields null when locking or reading fails; a missing log is not fatal.
+        val text = withProcessLock(file.parentFile) { file.readText() }.orEmpty()
+        return splitCrashEntries(text).asReversed()
     }
 
     /**
