@@ -46,7 +46,6 @@
     <string name="menu_item_import_config_manually_wireguard">افزودن [WireGuard]</string>
     <string name="menu_item_import_config_manually_hysteria2">افزودن [Hysteria2]</string>
     <string name="menu_item_import_config_manually_masque">افزودن [MASQUE]</string>
-    <string name="confirm_delete_visible_profiles">آیا مطمئن هستید که می‌خواهید همه پروفایل‌های نمایش‌داده‌شده را حذف کنید؟</string>
     <string name="confirm_delete_duplicate_profiles">آیا مطمئن هستید که می‌خواهید همه پروفایل‌های تکراری نمایش‌داده‌شده را حذف کنید؟</string>
     <string name="confirm_delete_invalid_profiles">لطفاً ابتدا پروفایل‌ها را آزمایش کنید. آیا مطمئن هستید که می‌خواهید همه پروفایل‌های نامعتبر نمایش‌داده‌شده را حذف کنید؟</string>
     <string name="confirm_delete_profile">آیا مطمئن هستید که می‌خواهید این پروفایل را حذف کنید؟</string>
@@ -349,6 +348,10 @@
     <string name="title_service_restart">راه‌اندازی مجدد خدمات</string>
     <string name="title_del_all_config">حذف تمام کانفیگ های گروه فعلی</string>
     <string name="title_del_duplicate_config">حذف کانفیگ های تکراری گروه فعلی</string>
+    <string name="bulk_action_scope_title">انتخاب محدوده اعمال</string>
+    <string name="bulk_scope_current_group">گروه فعلی · %1$s (%2$d)</string>
+    <string name="bulk_scope_all_groups">همه گروه‌ها · همه اشتراک‌ها و پیکربندی‌های محلی (%1$d)</string>
+    <string name="bulk_scope_delete_note">این عمل قابل بازگشت نیست.</string>
     <string name="title_del_invalid_config">حذف کانفیگ های نامعتبر گروه فعلی (ابتدا آزمایش کنید)</string>
     <string name="title_export_all">صادر کردن کانفیگ‌ها به کلیپ‌بورد</string>
     <string name="title_sub_setting">اشتراک‌ها</string>

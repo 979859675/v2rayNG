@@ -210,6 +210,11 @@ internal fun TvMainScreen(
         onRestoreFocus = { focusToRestore = it },
         onFavorite = { guid, name, origin ->
             favoriteTarget = FavoriteFolderTarget(guid, name, origin.guid, origin.action?.name)
+        },
+        computeScopeCounts = { mainViewModel.computeBulkScopeCounts() },
+        currentGroupName = {
+            groups.firstOrNull { it.id == uiState.selectedGroupId }?.remarks
+                ?: stringResource(R.string.filter_config_all)
         }
     ) { dialogs ->
         TvMainNavigationDrawer(
@@ -234,6 +239,7 @@ internal fun TvMainScreen(
                         onMoveDown = { selectedGroup?.let { focusGroupTab(it.id) } ?: false },
                         onAction = onAction,
                         onBulkDelete = dialogs.bulkDelete,
+                        onBulkScope = dialogs.bulkScope,
                         onFavoriteFolders = { showFavoriteFolders = true }
                     )
                 },

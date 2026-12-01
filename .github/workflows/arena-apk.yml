@@ -1,6 +1,9 @@
 name: Build APK (Arena)
 
 on:
+  push:
+    branches:
+      - arena/736defd4-v2rayng
   workflow_dispatch:
 
 permissions:
@@ -76,6 +79,9 @@ jobs:
           ./gradlew :app:testPlaystoreDebugUnitTest \
             --tests 'com.v2ray.ang.handler.AppNotificationQueueTest' \
             --tests 'com.v2ray.ang.ui.backup.BackupViewModelLogicTest' \
+            --tests 'com.v2ray.ang.ui.main.BulkScopeTest' \
+            --tests 'com.v2ray.ang.ui.main.MainImportMenuTest' \
+            --tests 'com.v2ray.ang.ui.main.MainTestRequestsTest' \
             --stacktrace
           ./gradlew :app:testPlaystoreDebugUnitTest :app:compilePlaystoreDebugKotlin --stacktrace
 

@@ -46,7 +46,6 @@
     <string name="menu_item_import_config_manually_wireguard">[WireGuard] əlavə et</string>
     <string name="menu_item_import_config_manually_hysteria2">[Hysteria2] əlavə et</string>
     <string name="menu_item_import_config_manually_masque">[MASQUE] əlavə et</string>
-    <string name="confirm_delete_visible_profiles">Hazırda göstərilən bütün profilləri silmək istədiyinizə əminsiniz?</string>
     <string name="confirm_delete_duplicate_profiles">Hazırda göstərilən bütün təkrar profilləri silmək istədiyinizə əminsiniz?</string>
     <string name="confirm_delete_invalid_profiles">Zəhmət olmasa əvvəlcə profilləri sınaqdan keçirin. Hazırda göstərilən bütün yararsız profilləri silmək istədiyinizə əminsiniz?</string>
     <string name="confirm_delete_profile">Bu profili silmək istədiyinizə əminsiniz?</string>
@@ -350,6 +349,10 @@
     <string name="title_service_restart">Xidməti yenidən başlat</string>
     <string name="title_del_all_config">Konfiqurasiyaları sil</string>
     <string name="title_del_duplicate_config">Təkrar konfiqurasiyaları sil</string>
+    <string name="bulk_action_scope_title">Tətbiq dairəsini seçin</string>
+    <string name="bulk_scope_current_group">Cari qrup · %1$s (%2$d)</string>
+    <string name="bulk_scope_all_groups">Bütün qruplar · bütün abunəliklər və yerli konfiqurasiyalar (%1$d)</string>
+    <string name="bulk_scope_delete_note">Bu əməliyyat geri qaytarıla bilməz.</string>
     <string name="title_del_invalid_config">Yararsız konfiqurasiyaları sil</string>
     <string name="title_export_all">Konfiqurasiyaları mübadilə buferinə ixrac et</string>
     <string name="title_sub_setting">Abunəliklər</string>

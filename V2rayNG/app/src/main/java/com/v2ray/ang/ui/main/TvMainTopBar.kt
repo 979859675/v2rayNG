@@ -84,7 +84,7 @@ internal fun TvMainTopBar(
     onOpenDrawer: () -> Unit,
     onMoveDown: () -> Boolean,
     onAction: (MainAction) -> Unit,
-    onBulkDelete: (TvBulkDeleteTarget) -> Unit,
+    onBulkScope: (MainMoreMenuAction) -> Unit,
     onFavoriteFolders: () -> Unit
 ) {
     val statusBarHeight = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
@@ -200,7 +200,10 @@ internal fun TvMainTopBar(
                                     painterResource(R.drawable.ic_more_vert_24dp), stringResource(R.string.action_more), focus
                                 ) { close ->
                                     tvMoreMenuActions.forEach { item ->
-                                        TvMenuItem(item.labelRes) { close(); item.dispatch(onAction, onBulkDelete, onFavoriteFolders) }
+                                        TvMenuItem(item.labelRes) {
+                                            close()
+                                            item.dispatch(onAction, onBulkDelete, onBulkScope, onFavoriteFolders)
+                                        }
                                     }
                                     TvMenuItem(R.string.action_exit) { close(); onAction(MainAction.Exit) }
                                 }
@@ -231,9 +234,14 @@ private fun TvMenuItem(labelRes: Int, onClick: () -> Unit) {
     )
 }
 
+/**
+ * Destructive entries keep their confirmation, which now ends in the scope picker; the other
+ * bulk entries ask for a scope directly.
+ */
 private fun MainMoreMenuAction.dispatch(
     onAction: (MainAction) -> Unit,
     onBulkDelete: (TvBulkDeleteTarget) -> Unit,
+    onBulkScope: (MainMoreMenuAction) -> Unit,
     onFavoriteFolders: () -> Unit,
 ) {
     when (this) {
@@ -242,9 +250,9 @@ private fun MainMoreMenuAction.dispatch(
         MainMoreMenuAction.DeleteInvalid -> onBulkDelete(TvBulkDeleteTarget.Invalid)
         MainMoreMenuAction.ExportAll -> onAction(MainAction.ExportAll)
         MainMoreMenuAction.LocateSelected -> onAction(MainAction.LocateSelectedServer)
-        MainMoreMenuAction.SortByTestResults -> onAction(MainAction.SortByTestResults)
-        MainMoreMenuAction.TestAll -> onAction(MainAction.TestAllServers)
-        MainMoreMenuAction.TestAllRealPing -> onAction(MainAction.TestRealAllServers)
+        MainMoreMenuAction.SortByTestResults,
+        MainMoreMenuAction.TestAll,
+        MainMoreMenuAction.TestAllRealPing -> onBulkScope(this)
         MainMoreMenuAction.UpdateSubscriptions -> onAction(MainAction.UpdateSubscriptions)
         MainMoreMenuAction.FavoriteFolders -> onFavoriteFolders()
     }

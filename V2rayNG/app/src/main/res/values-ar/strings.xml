@@ -46,7 +46,6 @@
     <string name="menu_item_import_config_manually_wireguard">إضافة [WireGuard]</string>
     <string name="menu_item_import_config_manually_hysteria2">إضافة [Hysteria2]</string>
     <string name="menu_item_import_config_manually_masque">إضافة [MASQUE]</string>
-    <string name="confirm_delete_visible_profiles">هل أنت متأكد من أنك تريد حذف جميع ملفات التعريف المعروضة حاليًا؟</string>
     <string name="confirm_delete_duplicate_profiles">هل أنت متأكد من أنك تريد حذف جميع ملفات التعريف المكررة المعروضة حاليًا؟</string>
     <string name="confirm_delete_invalid_profiles">يرجى اختبار ملفات التعريف أولًا. هل أنت متأكد من أنك تريد حذف جميع ملفات التعريف غير الصالحة المعروضة حاليًا؟</string>
     <string name="confirm_delete_profile">هل أنت متأكد من أنك تريد حذف ملف التعريف هذا؟</string>
@@ -349,6 +348,10 @@
     <string name="title_service_restart">إعادة تشغيل الخدمة</string>
     <string name="title_del_all_config">حذف جميع الإعدادات</string>
     <string name="title_del_duplicate_config">حذف الإعدادات المكررة</string>
+    <string name="bulk_action_scope_title">اختر نطاق التطبيق</string>
+    <string name="bulk_scope_current_group">المجموعة الحالية · %1$s (%2$d)</string>
+    <string name="bulk_scope_all_groups">كل المجموعات · جميع الاشتراكات والإعدادات المحلية (%1$d)</string>
+    <string name="bulk_scope_delete_note">لا يمكن التراجع عن هذا الإجراء.</string>
     <string name="title_del_invalid_config">حذف الإعدادات غير الصالحة</string>
     <string name="title_export_all">تصدير التكوينات إلى الحافظة</string>
     <string name="title_sub_setting">الاشتراكات</string>

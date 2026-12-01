@@ -4,6 +4,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.ui.res.stringResource
 import com.v2ray.ang.R
+import com.v2ray.ang.ui.compose.BulkScopeDialog
 import com.v2ray.ang.ui.compose.DeleteConfirmDialog
 
 data class ServerDeleteTarget(
@@ -20,39 +21,24 @@ data class ServerDeleteTarget(
 
 @Composable
 fun MainDialogs(
-    showDelAllConfirm: Boolean,
-    onDismissDelAll: () -> Unit,
-    onConfirmDelAll: () -> Unit,
-    showDelDuplicateConfirm: Boolean,
-    onDismissDelDuplicate: () -> Unit,
-    onConfirmDelDuplicate: () -> Unit,
-    showDelInvalidConfirm: Boolean,
-    onDismissDelInvalid: () -> Unit,
-    onConfirmDelInvalid: () -> Unit,
     showRemoveConfirm: ServerDeleteTarget?,
     onDismissRemove: () -> Unit,
     onConfirmRemove: (String) -> Unit,
+    bulkScope: MainMoreMenuAction? = null,
+    bulkScopeActions: List<BulkScopeAction> = emptyList(),
+    onDismissBulkScope: () -> Unit = {},
+    onBulkScopeSelected: (BulkScope) -> Unit = {},
 ) {
-    if (showDelAllConfirm) {
-        DeleteConfirmDialog(
-            message = stringResource(R.string.confirm_delete_visible_profiles),
-            onConfirm = onConfirmDelAll,
-            onDismiss = onDismissDelAll
+    // The picker carries the confirmation for destructive actions, so it replaces rather than
+    // stacks on top of the single-choice dialogs.
+    if (bulkScope != null) {
+        BulkScopeDialog(
+            title = stringResource(R.string.bulk_action_scope_title),
+            actions = bulkScopeActions,
+            onDismiss = onDismissBulkScope,
+            onSelected = onBulkScopeSelected
         )
-    }
-    if (showDelDuplicateConfirm) {
-        DeleteConfirmDialog(
-            message = stringResource(R.string.confirm_delete_duplicate_profiles),
-            onConfirm = onConfirmDelDuplicate,
-            onDismiss = onDismissDelDuplicate
-        )
-    }
-    if (showDelInvalidConfirm) {
-        DeleteConfirmDialog(
-            message = stringResource(R.string.confirm_delete_invalid_profiles),
-            onConfirm = onConfirmDelInvalid,
-            onDismiss = onDismissDelInvalid
-        )
+        return
     }
     showRemoveConfirm?.let { target ->
         DeleteConfirmDialog(

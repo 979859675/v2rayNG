@@ -50,6 +50,16 @@ class MainTestRequestsTest {
     }
 
     @Test
+    fun bulkRequestKeepsTheScopeSoResultsReachEveryTouchedGroup() {
+        val requests = MainTestRequests()
+        val currentGroup = requests.beginBulk("group")
+        assertEquals(BulkScope.CurrentGroup, currentGroup.scope)
+        val allGroups = requests.beginBulk("group", BulkScope.AllGroups)
+        assertEquals(BulkScope.AllGroups, allGroups.scope)
+        assertEquals(allGroups, requests.completeBulk(allGroups.id))
+    }
+
+    @Test
     fun currentResultDoesNotFinishAnIndependentBulkTest() {
         val requests = MainTestRequests()
         val bulk = requests.beginBulk("") // All servers is a valid group ID.

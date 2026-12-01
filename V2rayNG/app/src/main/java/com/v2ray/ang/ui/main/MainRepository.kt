@@ -191,6 +191,12 @@ class MainRepository(
             getServerGuidList(groupId).sumOf(::removeInvalidServerByGuid)
         }
 
+    override fun getAutoRemoveInvalidAfterTest(): Boolean =
+        MmkvManager.decodeSettingsBool(AppConfig.PREF_AUTO_REMOVE_INVALID_AFTER_TEST, false)
+
+    override fun getAutoSortAfterTest(): Boolean =
+        MmkvManager.decodeSettingsBool(AppConfig.PREF_AUTO_SORT_AFTER_TEST, false)
+
     override fun clearAllTestDelayResults(guids: List<String>) =
         MmkvManager.clearAllTestDelayResults(guids)
 

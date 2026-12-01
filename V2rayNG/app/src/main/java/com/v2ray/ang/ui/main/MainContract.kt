@@ -19,6 +19,19 @@ internal fun favoriteFolderId(groupId: String): String? =
 /** Profile writes must not use a virtual favorite-group ID as a subscription ID. */
 internal fun storageGroupId(groupId: String): String = if (isFavoriteGroupId(groupId)) "" else groupId
 
+/**
+ * Reach of the bulk profile actions. CurrentGroup keeps the long-standing behaviour; AllGroups
+ * spans every named subscription plus the default (local) subscription, which the "All" tab
+ * omits when its display preference is off.
+ */
+enum class BulkScope {
+    CurrentGroup,
+    AllGroups,
+}
+
+/** Counts shown in the scope picker: the selected group versus the whole library. */
+internal data class BulkScopeCounts(val currentGroup: Int, val allGroups: Int)
+
 /** Locale-neutral state formatted only when it reaches the main UI. */
 sealed interface MainStatus {
     data object Disconnected : MainStatus
@@ -54,13 +67,13 @@ sealed interface MainAction {
     data object RefreshGroups : MainAction
     data object ToggleService : MainAction
     data object TestCurrentServer : MainAction
-    data object TestAllServers : MainAction
-    data object TestRealAllServers : MainAction
+    data class TestAllServers(val scope: BulkScope = BulkScope.CurrentGroup) : MainAction
+    data class TestRealAllServers(val scope: BulkScope = BulkScope.CurrentGroup) : MainAction
     data object CancelTesting : MainAction
-    data object RemoveAllServers : MainAction
-    data object RemoveDuplicateServers : MainAction
-    data object RemoveInvalidServers : MainAction
-    data object SortByTestResults : MainAction
+    data class RemoveAllServers(val scope: BulkScope = BulkScope.CurrentGroup) : MainAction
+    data class RemoveDuplicateServers(val scope: BulkScope = BulkScope.CurrentGroup) : MainAction
+    data class RemoveInvalidServers(val scope: BulkScope = BulkScope.CurrentGroup) : MainAction
+    data class SortByTestResults(val scope: BulkScope = BulkScope.CurrentGroup) : MainAction
     data object UpdateSubscriptions : MainAction
     data class UpdateGroupSubscription(val groupId: String) : MainAction
     data object ExportAll : MainAction

@@ -46,7 +46,6 @@
     <string name="menu_item_import_config_manually_wireguard">添加 [WireGuard]</string>
     <string name="menu_item_import_config_manually_hysteria2">添加 [Hysteria2]</string>
     <string name="menu_item_import_config_manually_masque">添加 [MASQUE]</string>
-    <string name="confirm_delete_visible_profiles">确定要删除当前显示的所有配置吗？</string>
     <string name="confirm_delete_duplicate_profiles">确定要删除当前显示的所有重复配置吗？</string>
     <string name="confirm_delete_invalid_profiles">请先测试配置。确定要删除当前显示的所有无效配置吗？</string>
     <string name="confirm_delete_profile">确定要删除此配置吗？</string>
@@ -349,6 +348,10 @@
     <string name="title_service_restart">服务重启</string>
     <string name="title_del_all_config">删除配置</string>
     <string name="title_del_duplicate_config">删除重复配置</string>
+    <string name="bulk_action_scope_title">选择作用范围</string>
+    <string name="bulk_scope_current_group">当前分组 · %1$s（%2$d 个配置）</string>
+    <string name="bulk_scope_all_groups">所有分组 · 全部订阅和本地配置（%1$d 个配置）</string>
+    <string name="bulk_scope_delete_note">此操作不可撤销。</string>
     <string name="title_del_invalid_config">删除无效配置</string>
     <string name="title_export_all">将配置导出至剪贴板</string>
     <string name="title_sub_setting">订阅分组</string>

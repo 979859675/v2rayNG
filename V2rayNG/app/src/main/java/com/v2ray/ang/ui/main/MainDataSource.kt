@@ -43,6 +43,10 @@ interface MainDataSource : Closeable {
     fun removeInvalidServerByGuid(guid: String): Int
     fun removeInvalidServersInGroup(groupId: String): Int
 
+    /** Auto-clean and auto-sort preferences, read when an all-groups test finishes. */
+    fun getAutoRemoveInvalidAfterTest(): Boolean
+    fun getAutoSortAfterTest(): Boolean
+
     fun clearAllTestDelayResults(guids: List<String>)
     fun sortByTestResultsForSub(subId: String)
     fun getSubsList(): List<String>
