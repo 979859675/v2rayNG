@@ -52,12 +52,15 @@ class MemoryPressureRecorderTest {
     @Test
     fun pressureCallbackFormatsTheReason() {
         val events = mutableListOf<String>()
+        var clock = 0L
         val recorder = MemoryPressureRecorder(
             onPressure = { events += it },
             heapUsage = { "100/256 MB heap" },
+            now = { clock },
         )
 
         recorder.onTrimMemory(MemoryPressureRecorder.TRIM_MEMORY_RUNNING_CRITICAL)
+        clock += MemoryPressureRecorder.RECORD_INTERVAL_MS
         recorder.onLowMemory()
 
         assertEquals(2, events.size)
@@ -71,10 +74,52 @@ class MemoryPressureRecorderTest {
         val recorder = MemoryPressureRecorder(
             onPressure = { events += it },
             heapUsage = { "1/2 MB heap" },
+            now = { 0L },
         )
 
         recorder.onTrimMemory(MemoryPressureRecorder.TRIM_MEMORY_UI_HIDDEN)
 
         assertTrue(events.isEmpty())
+    }
+
+    @Test
+    fun aBurstOfTrimCallbacksWritesOneLine() {
+        // The real burst was 515 callbacks in a few hundred milliseconds; each one used to
+        // rewrite the whole trail file.
+        var clock = 0L
+        val events = mutableListOf<String>()
+        val recorder = MemoryPressureRecorder(
+            onPressure = { events += it },
+            heapUsage = { "5/256 MB heap" },
+            now = { clock },
+        )
+
+        repeat(500) {
+            clock += 1
+            recorder.onTrimMemory(MemoryPressureRecorder.TRIM_MEMORY_BACKGROUND)
+        }
+
+        assertEquals(1, events.size)
+    }
+
+    @Test
+    fun eachLevelIsLimitedIndependently() {
+        var clock = 0L
+        val events = mutableListOf<String>()
+        val recorder = MemoryPressureRecorder(
+            onPressure = { events += it },
+            heapUsage = { "5/256 MB heap" },
+            now = { clock },
+        )
+
+        recorder.onTrimMemory(MemoryPressureRecorder.TRIM_MEMORY_RUNNING_LOW)
+        recorder.onTrimMemory(MemoryPressureRecorder.TRIM_MEMORY_RUNNING_CRITICAL)
+        clock += MemoryPressureRecorder.RECORD_INTERVAL_MS
+        recorder.onTrimMemory(MemoryPressureRecorder.TRIM_MEMORY_RUNNING_CRITICAL)
+
+        assertEquals(3, events.size)
+        assertTrue(events[0].contains("RUNNING_LOW"))
+        assertTrue(events[1].contains("RUNNING_CRITICAL"))
+        assertTrue(events[2].contains("RUNNING_CRITICAL"))
     }
 }

@@ -94,6 +94,13 @@ object AppConfig {
     const val PREF_AUTO_SORT_AFTER_TEST = "pref_auto_sort_after_test"
     const val PREF_REAL_PING_CONCURRENCY = "pref_real_ping_concurrency"
 
+    /**
+     * A real ping starts one Xray instance per profile and the country probe used to start a
+     * second. Sixteen workers meant up to 32 live Go runtimes and the system killed the app
+     * mid-test; six keeps the peak low enough to finish a large batch.
+     */
+    const val DEFAULT_REAL_PING_CONCURRENCY = 6
+
     /** Cache keys. */
     const val CACHE_SUBSCRIPTION_ID = "cache_subscription_id"
 

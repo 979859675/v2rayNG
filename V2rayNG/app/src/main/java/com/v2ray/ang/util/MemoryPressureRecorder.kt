@@ -3,6 +3,7 @@ package com.v2ray.ang.util
 import android.content.ComponentCallbacks2
 import android.content.Context
 import android.content.res.Configuration
+import android.os.SystemClock
 
 /**
  * Writes the memory pressure the app was under into the crash trail.
@@ -10,23 +11,42 @@ import android.content.res.Configuration
  * A low-memory kill leaves no exception and no tombstone, so the only evidence is what the app
  * recorded while it was still alive. `onTrimMemory` is called before the system starts killing,
  * which makes it the last reliable warning.
+ *
+ * The callback is fired in bursts: one batch of profiles being torn down produced more than five
+ * hundred callbacks inside a few hundred milliseconds, and each one rewrote the whole trail file.
+ * Recording is therefore rate-limited per level, because what matters is *that* the process was
+ * under pressure, not how many callbacks arrived.
  */
 class MemoryPressureRecorder(
     private val onPressure: (String) -> Unit,
     private val heapUsage: () -> String,
+    /** Injected so tests can drive the rate limiter without a device clock. */
+    private val now: () -> Long = { SystemClock.elapsedRealtime() },
 ) : ComponentCallbacks2 {
 
     override fun onTrimMemory(level: Int) {
-        // TRIM_MEMORY_UI_HIDDEN only says the UI went away; it is not pressure.
         val name = trimLevelName(level) ?: return
+        if (!shouldRecord(name)) return
         onPressure("memory $name: ${heapUsage()}")
     }
 
     override fun onLowMemory() {
+        if (!shouldRecord("onLowMemory")) return
         onPressure("memory onLowMemory: ${heapUsage()}")
     }
 
     override fun onConfigurationChanged(newConfig: Configuration) = Unit
+
+    /** True when this level has not been recorded within [RECORD_INTERVAL_MS]. */
+    private fun shouldRecord(key: String): Boolean {
+        val current = now()
+        val last = lastRecorded[key]
+        if (last != null && current - last < RECORD_INTERVAL_MS) return false
+        lastRecorded[key] = current
+        return true
+    }
+
+    private val lastRecorded = HashMap<String, Long>()
 
     companion object {
         // Mirrored from ComponentCallbacks2. The platform constants are placeholder zeros when
@@ -39,6 +59,9 @@ class MemoryPressureRecorder(
         internal const val TRIM_MEMORY_BACKGROUND = 40
         internal const val TRIM_MEMORY_MODERATE = 60
         internal const val TRIM_MEMORY_COMPLETE = 80
+
+        /** One trail line per level per interval; a burst of callbacks says the same thing. */
+        internal const val RECORD_INTERVAL_MS = 30_000L
 
         /**
          * Names only the levels that mean the process is under real pressure. Null for the

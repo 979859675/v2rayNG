@@ -28,6 +28,8 @@ object CrashLogStore {
     private const val LOCK_FILE = "write.lock"
     private const val TRACE_FILE = "trace.txt"
     private const val MAX_TRACE_LINES = 300
+    /** Compact after this many appends instead of rewriting the file on every line. */
+    private const val TRACE_COMPACT_EVERY = 200
     private const val FOREGROUND_FILE = "foreground.txt"
     private const val MAX_ENTRIES = 20
     private const val MAX_ENTRY_CHARS = 12_000
@@ -64,6 +66,9 @@ object CrashLogStore {
         }
     }
     private const val TRACE_FLUSH_TIMEOUT_MS = 300L
+
+    /** Appends since the last compaction; guarded by [dirLock]. */
+    private var traceWriteCount = 0
 
     /** Must run in [Application.onCreate] so the handler exists before any screen is drawn. */
     fun install(application: Application) {
@@ -136,16 +141,27 @@ object CrashLogStore {
         runCatching {
             synchronized(dirLock) {
                 withProcessLock(dir) {
-                    val file = dir.resolve(TRACE_FILE)
-                    val previous = if (file.exists()) {
-                        runCatching { file.readLines() }.getOrDefault(emptyList())
-                    } else {
-                        emptyList()
+                    traceWriteCount += 1
+                    // Rewriting the whole file on every line is what made a 500-callback burst
+                    // expensive. Append instead, then compact only when the file has grown well
+                    // past the line cap.
+                    dir.resolve(TRACE_FILE).appendText(line + "\n")
+                    if (traceWriteCount >= TRACE_COMPACT_EVERY) {
+                        traceWriteCount = 0
+                        compactTraceFile(dir.resolve(TRACE_FILE))
                     }
-                    val next = (previous + line).takeLast(MAX_TRACE_LINES)
-                    file.writeText(next.joinToString("\n") + "\n")
                 }
             }
+        }
+    }
+
+    /** Keeps the newest [MAX_TRACE_LINES] lines; called rarely, never per write. */
+    private fun compactTraceFile(file: File) {
+        runCatching {
+            if (!file.exists()) return
+            val lines = file.readLines()
+            if (lines.size <= MAX_TRACE_LINES) return
+            file.writeText(lines.takeLast(MAX_TRACE_LINES).joinToString("\n") + "\n")
         }
     }
 
@@ -219,6 +235,7 @@ object CrashLogStore {
             runCatching { dir.resolve(FILE_NAME).delete() }
             runCatching { dir.resolve(MARKER_FILE).delete() }
             runCatching { dir.resolve(TRACE_FILE).delete() }
+            traceWriteCount = 0
         }
         abruptExitReported = false
     }

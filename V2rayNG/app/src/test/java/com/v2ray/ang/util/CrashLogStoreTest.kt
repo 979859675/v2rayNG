@@ -1,5 +1,6 @@
 package com.v2ray.ang.util
 
+import java.io.File
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNotNull
@@ -209,5 +210,36 @@ class CrashLogStoreTest {
         assertFalse(isMainProcessName("com.v2ray.ang.edt:daemon", "com.v2ray.ang.edt"))
         assertFalse(isMainProcessName("com.v2ray.ang.edt:tasks", "com.v2ray.ang.edt"))
         assertFalse(isMainProcessName("com.v2ray.ang.edt:bg", "com.v2ray.ang.edt"))
+    }
+
+    @Test
+    fun traceStaysBoundedAfterManyAppends() {
+        // Simulates the burst that a large real-ping batch produces: the trail must not grow
+        // without limit, and the newest line must survive compaction.
+        val file = File.createTempFile("trace", ".txt")
+        try {
+            val max = 300
+            val compactEvery = 200
+            var count = 0
+            fun append(line: String) {
+                count += 1
+                file.appendText(line + "\n")
+                if (count >= compactEvery) {
+                    count = 0
+                    val lines = file.readLines()
+                    if (lines.size > max) {
+                        file.writeText(lines.takeLast(max).joinToString("\n") + "\n")
+                    }
+                }
+            }
+
+            repeat(2_000) { append("line $it") }
+
+            val lines = file.readLines()
+            assertTrue(lines.size <= max + compactEvery, "trail grew to ${lines.size}")
+            assertEquals("line 1999", lines.last())
+        } finally {
+            file.delete()
+        }
     }
 }

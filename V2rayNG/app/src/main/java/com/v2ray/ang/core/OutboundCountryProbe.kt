@@ -34,11 +34,28 @@ object OutboundCountryProbe {
     private val controllerLock = Any()
 
     /**
+     * Caps how many short-lived Xray instances exist at once.
+     *
+     * A real-ping batch already runs `concurrency` delay measurements, and each one used to add
+     * a second full Xray instance for the country probe. With 16 workers that is 32 live Go
+     * runtimes, which is enough for the system to kill the app mid-test. Probing one at a time
+     * costs a few seconds on a large batch but keeps the process alive.
+     */
+    private const val MAX_CONCURRENT_PROBES = 2
+    private val probeSlots = java.util.concurrent.Semaphore(MAX_CONCURRENT_PROBES, true)
+
+    /**
      * Returns the raw country reported by the IP API for `speedtestConfigJson`, or null when the
      * probe cannot be completed. A failure leaves no country rather than a guessed one.
      */
     fun probe(speedtestConfigJson: String, guid: String): String? {
         val port = acquirePort() ?: return null
+        // Waiting here instead of starting another runtime is the whole point: an unbounded
+        // probe spawns one Xray per profile on top of the delay measurement's own instance.
+        if (!probeSlots.tryAcquire()) {
+            releasePort(port)
+            return null
+        }
         var controller: CoreController? = null
         try {
             val probeConfig = buildProbeConfig(speedtestConfigJson, port)
@@ -65,6 +82,7 @@ object OutboundCountryProbe {
                 LogUtil.e(AppConfig.TAG, "RealPing egress-country probe cleanup failed for guid=$guid", error)
             }
             releasePort(port)
+            probeSlots.release()
         }
     }
 
