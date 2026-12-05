@@ -38,7 +38,7 @@ object OutboundCountryProbe {
     fun probe(speedtestConfigJson: String, guid: String): String? {
         val port = acquirePort() ?: return null
         var controller: CoreController? = null
-        try {
+        return try {
             val probeConfig = buildProbeConfig(speedtestConfigJson, port)
             if (probeConfig == null) {
                 LogUtil.w(AppConfig.TAG, "RealPing egress-country probe: unusable speedtest config for guid=$guid")
