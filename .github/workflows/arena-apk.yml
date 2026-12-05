@@ -120,6 +120,27 @@ jobs:
           find V2rayNG/app/build/outputs/apk -name '*.apk' -exec cp {} apks/ \;
           ls -lh apks
 
+      # The build used to be signed with the debug key, which changes per machine, so a new
+      # build could not be installed over the previous one. This asserts the published APK
+      # actually carries the repository key instead of trusting the Gradle config.
+      - name: Verify APK signing certificate
+        run: |
+          set +e
+          apk=$(ls apks/*arm64*.apk | head -1)
+          SDK="$ANDROID_HOME/build-tools"
+          bt=$(ls -d "$SDK"/* 2>/dev/null | sort -V | tail -1)
+          "$bt/apksigner" verify --print-certs "$apk" > /tmp/certs.txt 2>&1
+          cat /tmp/certs.txt
+          echo "SHA-256: 7F:BA:91:8F:7A:AE:18:05:5D:04:ED:6F:09:A3:8C:CA:C0:17:1C:AC:5A:F9:9A:A0:14:6B:B6:E2:04:91:15:CF" > /tmp/expected.txt
+          if grep -qF "7F:BA:91:8F:7A:AE:18:05:5D:04:ED:6F:09:A3:8C:CA:C0:17:1C:AC:5A:F9:9A:A0:14:6B:B6:E2:04:91:15:CF" /tmp/certs.txt; then
+            echo "SIGNING_OK" > /tmp/signing-result.txt
+            echo "APK is signed with saierda.keystore"
+          else
+            echo "SIGNING_MISMATCH" > /tmp/signing-result.txt
+            echo "::error::APK signing certificate does not match 证书/saierda.keystore"
+            exit 1
+          fi
+
       - name: Upload APK artifacts
         uses: actions/upload-artifact@v7
         with:
@@ -134,7 +155,7 @@ jobs:
           tag="arena-apk-${GITHUB_RUN_NUMBER}"
           gh release create "$tag" apks/*.apk \
             --title "v2rayNG APK (branch build)" \
-            --notes "Automated Playstore debug build from ${GITHUB_REF_NAME} at ${GITHUB_SHA}." \
+            --notes "Automated Playstore debug build from ${GITHUB_REF_NAME} at ${GITHUB_SHA}. Signed with $(cat /tmp/signing-result.txt 2>/dev/null || echo unknown)." \
             --prerelease
           # Every build was marked prerelease, so the repository's /releases/latest link never
           # resolved and looked like a 404. Promote this build to the latest full release.
