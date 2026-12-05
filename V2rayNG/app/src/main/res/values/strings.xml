@@ -346,6 +346,14 @@
     <string name="logcat_copy">Copy</string>
     <string name="logcat_clear">Clear</string>
     <string name="logcat_share">Share log</string>
+    <string name="title_crash_report">Crash reports</string>
+    <string name="crash_report_share">Share report</string>
+    <string name="crash_report_cleared">Reports deleted</string>
+    <string name="crash_report_empty">No crash reports</string>
+    <string name="crash_report_empty_hint">Reports are written automatically when the app dies unexpectedly, including native crashes, low-memory kills and unresponsive-timeouts. They hold the exit reason taken from the system and the log lines leading up to it.</string>
+    <string name="crash_report_found">Last run ended unexpectedly: %1$s</string>
+    <string name="crash_report_open">View report</string>
+    <string name="crash_report_dismiss">Later</string>
     <string name="title_service_restart">Restart service</string>
     <string name="title_del_all_config">Delete configs</string>
     <string name="title_del_duplicate_config">Delete duplicate configs</string>

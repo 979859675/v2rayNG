@@ -53,6 +53,7 @@ class CoreTestService : Service() {
      */
     override fun onCreate() {
         super.onCreate()
+        CrashLog.event("CoreTestService created")
         CoreNativeManager.initCoreEnv(this)
     }
 
@@ -69,6 +70,7 @@ class CoreTestService : Service() {
      * Cleans up resources when the service is destroyed.
      */
     override fun onDestroy() {
+        CrashLog.event("CoreTestService destroyed")
         LogUtil.i(AppConfig.TAG, "CoreTestService is being destroyed, cancelling ${activeWorkers.size} active workers")
         cancelWorkers()
         NotificationHelper.stopForeground(this)

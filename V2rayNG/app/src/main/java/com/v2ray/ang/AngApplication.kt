@@ -2,6 +2,7 @@ package com.v2ray.ang
 
 import android.app.Application
 import android.content.Context
+import android.os.Build
 import androidx.work.Configuration
 import androidx.work.WorkManager
 import com.v2ray.ang.AppConfig.ANG_PACKAGE
@@ -9,6 +10,10 @@ import com.v2ray.ang.handler.AppLocaleManager
 import com.v2ray.ang.handler.MmkvManager
 import com.v2ray.ang.handler.SettingsManager
 import com.v2ray.ang.ui.compose.ThemeManager
+import com.v2ray.ang.util.CrashHarvester
+import com.v2ray.ang.util.CrashLog
+import com.v2ray.ang.util.LogcatMonitor
+import com.v2ray.ang.util.MainThreadWatchdog
 
 class AngApplication : Application() {
     companion object {
@@ -16,13 +21,34 @@ class AngApplication : Application() {
     }
 
     /**
-     * Attaches the base context to the application.
+     * The base context is attached to the application.
      * @param base The base context.
      */
     override fun attachBaseContext(base: Context?) {
         // AppCompat reads the system locale from this context on Android 12 and earlier.
         super.attachBaseContext(base)
         application = this
+
+        // Recording starts before anything else can fail. Every process gets its own session file:
+        // the UI, :tasks and :bg all run this, so a death in any of them leaves evidence behind.
+        CrashLog.install(this)
+        installHandlers()
+        LogcatMonitor.start()
+    }
+
+    /**
+     * Reports here do not crash the app; they only make sure the failure is written down before
+     * the process goes away.
+     */
+    private fun installHandlers() {
+        val previous = Thread.getDefaultUncaughtExceptionHandler()
+        Thread.setDefaultUncaughtExceptionHandler { thread, error ->
+            CrashLog.event("uncaught exception on \"${thread.name}\"")
+            CrashLog.record("FATAL", error)
+            CrashLog.recordThreadDump()
+            CrashLog.flush()
+            previous?.uncaughtException(thread, error)
+        }
     }
 
     private val workManagerConfiguration: Configuration = Configuration.Builder()
@@ -34,6 +60,17 @@ class AngApplication : Application() {
      */
     override fun onCreate() {
         super.onCreate()
+
+        CrashLog.event("application created (pid=${android.os.Process.myPid()})")
+
+        // Drains the exit records the system kept for the previous run and writes a report for
+        // each one. Done first so the tail of the previous session is on disk before this session
+        // can overwrite anything.
+        try {
+            CrashHarvester.harvest(this)
+        } catch (error: Throwable) {
+            CrashLog.record("harvest failed", error)
+        }
 
         MmkvManager.initialize(this)
 
@@ -47,5 +84,11 @@ class AngApplication : Application() {
 
         // Initialize theme state from MMKV
         ThemeManager.refresh()
+
+        // A frozen main thread is usually the last thing seen before the system kills the app.
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.KITKAT) {
+            MainThreadWatchdog.start()
+        }
+        CrashLog.event("application ready")
     }
 }

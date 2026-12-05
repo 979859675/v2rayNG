@@ -11,6 +11,7 @@ import com.v2ray.ang.extension.isNotNullEmpty
 import com.v2ray.ang.handler.MmkvManager
 import com.v2ray.ang.handler.SettingsManager
 import com.v2ray.ang.handler.SpeedtestManager
+import com.v2ray.ang.util.CrashLog
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineName
 import kotlinx.coroutines.CoroutineScope
@@ -113,6 +114,7 @@ class RealPingWorkerService(
 
     private suspend fun startRealPing(guid: String): RealPingMeasurement {
         val retFailure = -1L
+        CrashLog.event("measure start $guid")
 
         val config = MmkvManager.decodeServerConfig(guid) ?: return RealPingMeasurement(retFailure)
         if (!config.configType.isComplexType()
@@ -135,13 +137,17 @@ class RealPingWorkerService(
             return RealPingMeasurement(retFailure)
         }
         return RealPingExecutionLimiter.run(config.configType) {
+            CrashLog.event("measure JNI begin $guid")
             val delay = CoreNativeManager.measureOutboundDelay(configResult.content, SettingsManager.getDelayTestUrl())
+            CrashLog.event("measure JNI end $guid delay=$delay")
             if (delay < 0) {
                 return@run RealPingMeasurement(delay)
             }
             // A successful real connection is probed through the same config to observe the
             // actual egress IP's country; TCPing-only batches never reach this point.
+            CrashLog.event("country probe begin $guid")
             val country = OutboundCountryProbe.probe(configResult.content, guid)
+            CrashLog.event("country probe end $guid country=$country")
             RealPingMeasurement(delay, country)
         }
     }
