@@ -13,6 +13,16 @@ import java.net.UnknownHostException
 
 object SpeedtestManager {
 
+    /**
+     * How long one IP lookup may take when many of them run in a batch.
+     *
+     * The service behind the lookup is often slow from some networks, and a failed probe used to
+     * burn the full five seconds before giving up. A real-connection batch runs one per profile,
+     * so that delay is paid a hundred times over unless it is trimmed.
+     */
+    const val DEFAULT_IP_API_TIMEOUT_MS = 5000
+    const val BATCH_IP_API_TIMEOUT_MS = 2500
+
     data class RemoteEndpointInfo(
         val country: String?,
         val ipAddress: String?,
@@ -64,7 +74,12 @@ object SpeedtestManager {
      * Probes the egress IP through an explicit local HTTP port.
      * Real-ping batches call this with the isolated probe core's port instead of the active daemon's port.
      */
-    fun getRemoteIPInfo(httpPort: Int, proxyUsername: String? = null, proxyPassword: String? = null): RemoteEndpointInfo? {
+    fun getRemoteIPInfo(
+        httpPort: Int,
+        proxyUsername: String? = null,
+        proxyPassword: String? = null,
+        timeoutMillis: Int = DEFAULT_IP_API_TIMEOUT_MS
+    ): RemoteEndpointInfo? {
         val url = MmkvManager.decodeSettingsString(AppConfig.PREF_IP_API_URL)
             .takeIf { !it.isNullOrBlank() } ?: AppConfig.IP_API_URL
 
@@ -72,7 +87,7 @@ object SpeedtestManager {
         val content = HttpUtil.getUrlContent(
             UrlContentRequest(
                 url = url,
-                timeout = 5000,
+                timeout = timeoutMillis,
                 httpPort = httpPort,
                 proxyUsername = proxyUsername,
                 proxyPassword = proxyPassword

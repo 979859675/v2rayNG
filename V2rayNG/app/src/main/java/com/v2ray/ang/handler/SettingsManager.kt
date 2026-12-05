@@ -381,25 +381,17 @@ object SettingsManager {
     }
 
     /**
-     * The number of concurrent real-ping tests is capped here rather than at the value a phone
-     * may have stored, because every real-connection test also opens a second native core to
-     * probe the country.
-     */
-    private const val REAL_PING_CONCURRENCY_CAP = 6
-
-    /**
      * Get real ping concurrency.
-     * @return The number of concurrent real-ping tests (clamped to 1..[REAL_PING_CONCURRENCY_CAP]).
+     *
+     * How many native cores may exist at once is controlled where the probe is taken, not here:
+     * the delay measurement is happy to run sixteen at a time, which is what earlier builds did,
+     * and the country probe has its own ceiling.
+     *
+     * @return The number of concurrent real-ping tests (clamped to 1..32).
      */
     fun getRealPingConcurrency(): Int {
-        // Lowered from 16. Each real-connection test brings up a speed-test core and then a
-        // second core for the country probe, so sixteen threads meant up to sixteen overlapping
-        // native instances; a real-connection test killed the app almost immediately. Six keeps
-        // the batch fast while staying well inside what the native library tolerates.
-        val value = MmkvManager.decodeSettingsString(AppConfig.PREF_REAL_PING_CONCURRENCY)?.toIntOrNull() ?: REAL_PING_CONCURRENCY_CAP
-        // The cap also applies to a value stored by an older build: those wrote 16 by default,
-        // and honouring it would bring the crash back for anyone who never touched the setting.
-        return value.coerceIn(1, REAL_PING_CONCURRENCY_CAP)
+        val value = MmkvManager.decodeSettingsString(AppConfig.PREF_REAL_PING_CONCURRENCY)?.toIntOrNull() ?: 16
+        return value.coerceIn(1, 32)
     }
 
     /**

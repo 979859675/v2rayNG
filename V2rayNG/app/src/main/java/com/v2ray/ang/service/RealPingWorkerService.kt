@@ -22,6 +22,8 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.util.concurrent.Executors
@@ -30,37 +32,49 @@ import java.util.concurrent.atomic.AtomicInteger
 internal object RealPingExecutionLimiter {
     private val customConfigMutex = Mutex()
 
+    /**
+     * How many delay measurements may run at once.
+     *
+     * This is the step that makes a batch fast, and it is what earlier builds did with sixteen
+     * threads and no trouble: a measurement holds one core briefly and then releases it.
+     */
+    private const val MAX_CONCURRENT_MEASUREMENTS = 8
+
+    private val measurementSlots = Semaphore(MAX_CONCURRENT_MEASUREMENTS)
+
+    /**
+     * How many country probes may run at once.
+     *
+     * Kept separate from the measurement ceiling rather than nested inside it. Nesting would let
+     * eight holders of the outer slot fight over the inner ones, and those that lose keep the
+     * outer slot while doing nothing, which stalls the whole batch. Four probes plus eight
+     * measurements is twelve cores at most, below the sixteen that used to run here.
+     */
+    private const val MAX_CONCURRENT_PROBES = 4
+
+    private val probeSlots = Semaphore(MAX_CONCURRENT_PROBES)
+
     suspend fun <T> run(configType: EConfigType, block: suspend () -> T): T {
         // Custom profiles bypass speed-test trimming and start complete Xray configs.
         // Parallel teardown can abort the native probe process, so serialize their
         // JNI measurements globally across batches.
         return if (configType == EConfigType.CUSTOM) {
-            customConfigMutex.withLock { block() }
+            customConfigMutex.withLock { measurementSlots.withPermit { block() } }
         } else {
-            block()
+            measurementSlots.withPermit { block() }
         }
     }
 
     /**
-     * Serializes the egress-country probe across every worker.
+     * Runs a probe on a worker of its own, waiting for a free slot.
      *
-     * The delay measurement and the probe each bring up a core on the same thread, one after the
-     * other, so the two native instances overlap for a moment. With sixteen threads doing that at
-     * once the app died the instant a real-connection test started. The probe is what added the
-     * second core, so it is the part that has to wait its turn.
-     */
-    private val countryProbeMutex = Mutex()
-
-    /**
-     * Runs one probe at a time on a worker of its own.
-     *
-     * The block is blocking native work lasting a second or more, so waiting for the mutex and
-     * running the probe both happen off the caller's dispatcher; otherwise a six-slot batch would
-     * spend its whole time parked here instead of measuring the next profile.
+     * The block is blocking native work lasting seconds, so both the wait and the call happen off
+     * the caller's dispatcher; otherwise a batch would spend its time parked here instead of
+     * measuring the next profile.
      */
     suspend fun <T> probeCountry(block: () -> T): T =
         withContext(Dispatchers.IO) {
-            countryProbeMutex.withLock { block() }
+            probeSlots.withPermit { block() }
         }
 }
 
