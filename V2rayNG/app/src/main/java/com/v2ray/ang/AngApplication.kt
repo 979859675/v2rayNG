@@ -9,7 +9,7 @@ import com.v2ray.ang.AppConfig.ANG_PACKAGE
 import com.v2ray.ang.handler.AppLocaleManager
 import com.v2ray.ang.handler.MmkvManager
 import com.v2ray.ang.handler.SettingsManager
-import com.v2ray.ang.ui.compose.ThemeManager
+import com.v2ray.ang.ui.mobile.compose.ThemeManager
 import com.v2ray.ang.util.CrashHarvester
 import com.v2ray.ang.util.CrashLog
 import com.v2ray.ang.util.LogcatMonitor
@@ -21,7 +21,7 @@ class AngApplication : Application() {
     }
 
     /**
-     * The base context is attached to the application.
+     * Attaches the base context to the application.
      * @param base The base context.
      */
     override fun attachBaseContext(base: Context?) {

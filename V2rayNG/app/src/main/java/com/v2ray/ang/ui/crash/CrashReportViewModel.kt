@@ -2,7 +2,7 @@ package com.v2ray.ang.ui.crash
 
 import android.app.Application
 import com.v2ray.ang.R
-import com.v2ray.ang.ui.base.BaseViewModel
+import com.v2ray.ang.vm.BaseViewModel
 import com.v2ray.ang.util.CrashHarvester
 import com.v2ray.ang.util.CrashLog
 import com.v2ray.ang.util.LogcatMonitor
