@@ -136,7 +136,10 @@ jobs:
           echo "--- apksigner output ---"
           cat /tmp/certs.txt
           echo "--- end ---"
-          if grep -qF "7F:BA:91:8F:7A:AE:18:05:5D:04:ED:6F:09:A3:8C:CA:C0:17:1C:AC:5A:F9:9A:A0:14:6B:B6:E2:04:91:15:CF" /tmp/certs.txt; then
+          # apksigner prints the digest lower-case without separators; the certificate
+          # document writes it upper-case with colons. Normalise before comparing.
+          fingerprint="7fba918f7aae18055d04ed6f09a38ccac0171cac5af99aa0146bb6e2049115cf"
+          if grep -qiF "$fingerprint" /tmp/certs.txt; then
             echo "SIGNING_OK" > /tmp/signing-result.txt
             echo "APK is signed with saierda.keystore"
           else
