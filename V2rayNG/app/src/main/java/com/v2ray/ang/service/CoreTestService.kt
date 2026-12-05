@@ -19,6 +19,7 @@ import com.v2ray.ang.handler.AppLocaleManager
 import com.v2ray.ang.handler.MmkvManager
 import com.v2ray.ang.helper.MessageHelper
 import com.v2ray.ang.helper.NotificationHelper
+import com.v2ray.ang.util.CrashLog
 import com.v2ray.ang.util.LogUtil
 import java.util.concurrent.ConcurrentHashMap
 
