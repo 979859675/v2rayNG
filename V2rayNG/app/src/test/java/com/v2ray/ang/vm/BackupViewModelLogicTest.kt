@@ -1,4 +1,4 @@
-package com.v2ray.ang.ui.backup
+package com.v2ray.ang.vm
 
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Test

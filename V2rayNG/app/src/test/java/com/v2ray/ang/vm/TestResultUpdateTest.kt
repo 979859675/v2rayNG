@@ -1,4 +1,4 @@
-package com.v2ray.ang.ui.main
+package com.v2ray.ang.vm
 
 import com.v2ray.ang.dto.entities.ProfileItem
 import com.v2ray.ang.dto.entities.ServersCache

@@ -1,5 +1,10 @@
-package com.v2ray.ang.ui.main
+package com.v2ray.ang.ui.mobile.main
 
+import com.v2ray.ang.ui.mobile.main.applyFavoriteFolderAction
+import com.v2ray.ang.ui.mobile.main.favoriteFolderId
+import com.v2ray.ang.ui.mobile.main.favoriteGroupId
+import com.v2ray.ang.ui.mobile.main.isFavoriteGroupId
+import com.v2ray.ang.ui.mobile.main.storageGroupId
 import com.v2ray.ang.dto.entities.FavoriteFolder
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
