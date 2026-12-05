@@ -44,6 +44,7 @@ import com.v2ray.ang.ui.mobile.main.MainUiState
 import com.v2ray.ang.ui.mobile.main.applyFavoriteFolderAction
 import com.v2ray.ang.ui.mobile.main.favoriteFoldersAfterSave
 import com.v2ray.ang.ui.mobile.main.favoriteGroupId
+import com.v2ray.ang.ui.mobile.main.isFavoriteGroupId
 import com.v2ray.ang.ui.mobile.main.shouldPersistFavoriteFolders
 import com.v2ray.ang.ui.mobile.main.storageGroupId
 import com.v2ray.ang.ui.mobile.main.component.ServerGroupUiState

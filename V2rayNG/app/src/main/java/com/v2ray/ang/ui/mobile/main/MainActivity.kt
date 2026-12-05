@@ -102,7 +102,7 @@ open class MainActivity : HelperBaseComponentActivity() {
         super.onResume()
         lifecycleScope.launch(Dispatchers.IO) {
             try {
-                CrashHarvester.harvest(this@BaseMainActivity)
+                CrashHarvester.harvest(this@MainActivity)
             } catch (error: Throwable) {
                 CrashLog.record("resume harvest failed", error)
             }
