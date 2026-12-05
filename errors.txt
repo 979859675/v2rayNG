@@ -1,0 +1,7 @@
+V2 Signer: certificate DN: CN=saierda, OU=saierda, O=saierda, L=Beijing, ST=Beijing, C=CN
+V2 Signer: certificate SHA-256 digest: 7fba918f7aae18055d04ed6f09a38ccac0171cac5af99aa0146bb6e2049115cf
+V2 Signer: certificate SHA-1 digest: 6b2e3049a2a6bf12ad1c2ac90d3db5e817206876
+V2 Signer: certificate MD5 digest: 8a170d3f676642c57a1040c1af163bf7
+apk=apks/v2rayNG_2.4.4_arm64-v8a.apk
+build-tools=/usr/local/lib/android/sdk/build-tools/37.0.0
+-rwxrwxrwx 1 root root 2959 Nov 29 21:32 /usr/local/lib/android/sdk/build-tools/37.0.0/apksigner
