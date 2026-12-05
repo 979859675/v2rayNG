@@ -50,6 +50,9 @@ import com.v2ray.ang.R
 import com.v2ray.ang.dto.entities.FavoriteFolder
 import com.v2ray.ang.dto.entities.folderIdsContaining
 import com.v2ray.ang.ui.mobile.compose.ConfirmDialog
+import com.v2ray.ang.ui.mobile.main.MainAction
+import com.v2ray.ang.ui.tv.main.ProfileRowAction
+import com.v2ray.ang.ui.tv.main.TvMainFocusTarget
 import java.util.UUID
 
 private val FavoriteFolderIdListSaver = listSaver<List<String>, String>(
