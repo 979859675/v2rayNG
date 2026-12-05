@@ -116,6 +116,7 @@ object CrashHarvester {
         }
     }
 
+    @RequiresApi(Build.VERSION_CODES.P)
     private fun buildReport(
         context: Context,
         info: ApplicationExitInfo,

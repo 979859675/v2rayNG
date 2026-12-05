@@ -86,27 +86,21 @@ jobs:
             --stacktrace > /tmp/test2.log 2>&1
           second=$?
           if [ $first -ne 0 ] || [ $second -ne 0 ]; then
-            # The job log is not readable from outside, so the errors are posted as a commit
-            # comment where they can be fetched directly.
-            {
-              echo "### Build failed"
-              echo ""
-              echo '```'
-              grep -hE "^e: |error:|FAILED|Execution failed|Caused by:" /tmp/test1.log /tmp/test2.log \
-                | head -80 || true
-              echo '```'
-              echo ""
-              echo "First run exit: $first, second run exit: $second"
-            } > /tmp/msg.md
-            python3 -c "import json;print(json.dumps({'body':open('/tmp/msg.md').read()}))" > /tmp/payload.json
-            gh api -X POST "repos/${GITHUB_REPOSITORY}/commits/${GITHUB_SHA}/comments" \
-              --input /tmp/payload.json > /dev/null 2>&1 || \
-              echo "could not post the error comment"
-            echo "=== errors ==="
-            cat /tmp/msg.md
+            echo "=== build validation failed ==="
+            grep -hE "^e: |error:|FAILED|Execution failed|Caused by:" /tmp/test1.log /tmp/test2.log | head -100 || true
+            mkdir -p build-logs
+            cp /tmp/test1.log /tmp/test2.log build-logs/ 2>/dev/null || true
             exit 1
           fi
           echo "build validation passed"
+
+      - name: Upload build logs on failure
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: build-logs
+          path: V2rayNG/build-logs/
+          retention-days: 3
 
       - name: Build debug APK
         run: |
