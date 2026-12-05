@@ -76,11 +76,37 @@ jobs:
           cd V2rayNG
           echo "sdk.dir=$ANDROID_HOME" > local.properties
           chmod +x gradlew
+          set +e
           ./gradlew :app:testPlaystoreDebugUnitTest \
             --tests 'com.v2ray.ang.handler.AppNotificationQueueTest' \
             --tests 'com.v2ray.ang.ui.backup.BackupViewModelLogicTest' \
-            --stacktrace
-          ./gradlew :app:testPlaystoreDebugUnitTest :app:compilePlaystoreDebugKotlin --stacktrace
+            --stacktrace > /tmp/test1.log 2>&1
+          first=$?
+          ./gradlew :app:testPlaystoreDebugUnitTest :app:compilePlaystoreDebugKotlin \
+            --stacktrace > /tmp/test2.log 2>&1
+          second=$?
+          if [ $first -ne 0 ] || [ $second -ne 0 ]; then
+            # The job log is not readable from outside, so the errors are posted as a commit
+            # comment where they can be fetched directly.
+            {
+              echo "### Build failed"
+              echo ""
+              echo '```'
+              grep -hE "^e: |error:|FAILED|Execution failed|Caused by:" /tmp/test1.log /tmp/test2.log \
+                | head -80 || true
+              echo '```'
+              echo ""
+              echo "First run exit: $first, second run exit: $second"
+            } > /tmp/msg.md
+            python3 -c "import json;print(json.dumps({'body':open('/tmp/msg.md').read()}))" > /tmp/payload.json
+            gh api -X POST "repos/${GITHUB_REPOSITORY}/commits/${GITHUB_SHA}/comments" \
+              --input /tmp/payload.json > /dev/null 2>&1 || \
+              echo "could not post the error comment"
+            echo "=== errors ==="
+            cat /tmp/msg.md
+            exit 1
+          fi
+          echo "build validation passed"
 
       - name: Build debug APK
         run: |

@@ -298,7 +298,7 @@ object CrashLog {
         }
         val abis = Build.SUPPORTED_ABIS.joinToString(",")
         return buildString {
-            appendLine("# APP ${BuildConfig.APPLICATION_ID} ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})")
+            appendLine("# APP ${BuildConfig.APPLICATION_ID} ${BuildConfig.VERSION_NAME}")
             appendLine("# DEVICE ${Build.MANUFACTURER} ${Build.MODEL} / Android ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT})")
             appendLine("# ABI $abis")
             appendLine("# PAGE_SIZE $pageSize")

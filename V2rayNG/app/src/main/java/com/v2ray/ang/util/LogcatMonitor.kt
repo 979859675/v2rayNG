@@ -1,6 +1,5 @@
 package com.v2ray.ang.util
 
-import android.os.Process
 import com.v2ray.ang.AppConfig
 import java.io.BufferedReader
 import java.io.InputStreamReader
@@ -72,14 +71,14 @@ object LogcatMonitor {
         }
     }
 
-    private class Stream(val process: Process, val filtered: Boolean)
+    private class Stream(val process: java.lang.Process, val filtered: Boolean)
 
     private fun openLogcat(): Stream? {
         // `-v threadtime` keeps the pid, tid, level and tag on every line, so a report shows which
         // thread logged what without any reformatting.
         val narrowed = listOf(
             "logcat", "-v", "threadtime", "-b", "main", "-b", "system", "-b", "crash",
-            "--pid=${Process.myPid()}"
+            "--pid=${android.os.Process.myPid()}"
         )
         startChecked(narrowed, filtered = false)?.let { return it }
 
@@ -139,6 +138,6 @@ object LogcatMonitor {
         // threadtime layout: `07-12 10:00:00.000  1234  1256 E Tag     : message`
         if (line.length < 18) return false
         val pid = line.substring(13, 18).trim()
-        return pid == Process.myPid().toString()
+        return pid == android.os.Process.myPid().toString()
     }
 }
