@@ -44,11 +44,24 @@ android {
     }
 
     signingConfigs {
-        // The keystore is committed at 证书/saierda.keystore in the repository root, which is
-        // the parent of this Gradle project. Its credentials are committed alongside it in
+        // The keystore is committed at 证书/saierda.keystore in the repository root, two levels
+        // above this module. Its credentials are committed alongside it in
         // 证书/saierda证书说明.txt; they are not secrets in this repository's model.
+        //
+        // The directory name is not ASCII, and a checkout whose locale cannot represent it would
+        // otherwise fail the build with a message about a missing keystore rather than about the
+        // locale. An ASCII copy is accepted as well so the CI runner can always find one.
         create("saierda") {
-            storeFile = project.file("../证书/saierda.keystore")
+            val repoRoot = project.rootDir.parentFile
+            val candidates = listOf(
+                File(repoRoot, "证书/saierda.keystore"),
+                File(repoRoot, "keystore/saierda.keystore")
+            )
+            storeFile = candidates.firstOrNull { it.isFile }
+                ?: throw GradleException(
+                    "Signing keystore not found. Looked for: " +
+                        candidates.joinToString { it.absolutePath }
+                )
             storePassword = "979859675"
             keyAlias = "saierda"
             keyPassword = "979859675"
