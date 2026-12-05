@@ -1,18 +1,5 @@
 package com.v2ray.ang.vm
 
-import android.app.Application
-import android.content.BroadcastReceiver
-import android.content.Context
-import android.content.Intent
-import android.content.IntentFilter
-import android.graphics.Bitmap
-import androidx.core.content.ContextCompat
-import androidx.lifecycle.SavedStateHandle
-import androidx.lifecycle.ViewModel
-import androidx.lifecycle.ViewModelProvider
-import androidx.lifecycle.createSavedStateHandle
-import androidx.lifecycle.viewModelScope
-import androidx.lifecycle.viewmodel.CreationExtras
 import com.v2ray.ang.AppConfig
 import com.v2ray.ang.R
 import com.v2ray.ang.dto.ConnectionTestResult
@@ -42,16 +29,35 @@ import com.v2ray.ang.ui.mobile.main.MainStatus
 import com.v2ray.ang.ui.mobile.main.MainTestRequests
 import com.v2ray.ang.ui.mobile.main.MainUiState
 import com.v2ray.ang.ui.mobile.main.applyFavoriteFolderAction
+import com.v2ray.ang.ui.mobile.main.component.ServerGroupUiState
+import com.v2ray.ang.ui.mobile.main.component.ServerRowUiModel
+import com.v2ray.ang.ui.mobile.main.component.buildServerRowUiModel
+import com.v2ray.ang.ui.mobile.main.component.countryCodeForLabel
 import com.v2ray.ang.ui.mobile.main.favoriteFoldersAfterSave
 import com.v2ray.ang.ui.mobile.main.favoriteGroupId
 import com.v2ray.ang.ui.mobile.main.isFavoriteGroupId
 import com.v2ray.ang.ui.mobile.main.shouldPersistFavoriteFolders
 import com.v2ray.ang.ui.mobile.main.storageGroupId
-import com.v2ray.ang.ui.mobile.main.component.ServerGroupUiState
-import com.v2ray.ang.ui.mobile.main.component.ServerRowUiModel
-import com.v2ray.ang.ui.mobile.main.component.buildServerRowUiModel
 import com.v2ray.ang.util.LogUtil
 import com.v2ray.ang.util.Utils
+
+import java.util.Locale
+import java.util.concurrent.ConcurrentHashMap
+import java.util.regex.PatternSyntaxException
+
+import android.app.Application
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import android.graphics.Bitmap
+import androidx.core.content.ContextCompat
+import androidx.lifecycle.SavedStateHandle
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.createSavedStateHandle
+import androidx.lifecycle.viewModelScope
+import androidx.lifecycle.viewmodel.CreationExtras
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineDispatcher
@@ -73,8 +79,6 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
-import java.util.concurrent.ConcurrentHashMap
-import java.util.regex.PatternSyntaxException
 
 internal fun locateProfileGroupId(subscriptionId: String, groups: List<GroupMapItem>): String? {
     // A blank ID in an imported profile means Default; a blank UI group ID means All.
@@ -405,6 +409,7 @@ class MainViewModel(
             MainAction.RefreshGroups -> setupGroupTab(forceRefresh = true)
             MainAction.TestAllServers -> testAllRealPing(true)
             MainAction.TestRealAllServers -> testAllRealPing()
+            MainAction.TestRealEveryGroup -> testAllRealPing(everyGroup = true)
             MainAction.RemoveAllServers -> removeAllServerAsync()
             MainAction.RemoveDuplicateServers -> removeDuplicateServerAsync()
             MainAction.RemoveInvalidServers -> removeInvalidServerAsync()
@@ -547,15 +552,33 @@ class MainViewModel(
         val regex = try {
             Regex(keyword, RegexOption.IGNORE_CASE)
         } catch (_: PatternSyntaxException) {
-            return servers
+            // A pattern like "(" is not a valid regex. It is still a country name or a part of
+            // one often enough that the keyword is matched literally rather than dropped.
+            null
         }
         return servers.filter { cache ->
             val profile = cache.profile
             profile.remarks.matchesPattern(regex, keyword) ||
                     profile.description.orEmpty().matchesPattern(regex, keyword) ||
                     profile.server.orEmpty().matchesPattern(regex, keyword) ||
-                    profile.configType.name.matchesPattern(regex, keyword)
+                    profile.configType.name.matchesPattern(regex, keyword) ||
+                    cache.testCountry.matchesCountry(keyword)
         }
+    }
+
+    /**
+     * Matches the country a profile was measured in against a search keyword.
+     *
+     * Both directions are accepted so the label and the code find each other: typing 美国 finds
+     * a profile stored as US, and typing us finds one stored as United States. The comparison is
+     * literal; the country column is not a place where a regex should decide the result.
+     */
+    private fun String?.matchesCountry(keyword: String): Boolean {
+        if (this.isNullOrBlank()) return false
+        if (contains(keyword, ignoreCase = true)) return true
+        val wanted = countryCodeForLabel(keyword, Locale.getDefault()) ?: return false
+        val actual = countryCodeForLabel(this, Locale.getDefault()) ?: return false
+        return wanted == actual
     }
 
     private fun updateGroupUi(groupId: String, servers: List<ServersCache>) {
@@ -1045,25 +1068,36 @@ class MainViewModel(
         }
     }
 
-    fun testAllRealPing(onlyTcp: Boolean = false) {
+    /**
+     * Runs the real-connection test over one group or over all of them.
+     *
+     * Every group mode cannot hand the worker a subscription id: the worker treats that id as
+     * the scope for its own cleanup and sort, and a set of profiles spanning several
+     * subscriptions has no single id. It is given the exact guids instead, which is the same
+     * path a favourite folder already takes.
+     */
+    fun testAllRealPing(onlyTcp: Boolean = false, everyGroup: Boolean = false) {
         cancelAllPing()
         val groupId = uiState.value.selectedGroupId
-        val servers = currentServers()
+        val servers = if (everyGroup) everyGroupServers() else currentServers()
         if (servers.isEmpty()) {
             return
         }
         val serverGuids = servers.map { it.guid }
-        mutableServerGroupState(groupId).update { current ->
-            current.copy(
-                servers = current.servers.map { server ->
-                    if (server.testDelayMillis == 0L && server.testCountry == null) server
-                    else server.copy(testDelayMillis = 0L, testCountry = null)
-                },
-                rows = current.rows.map { row ->
-                    if (row.testDelayMillis == 0L && row.testCountry == null) row
-                    else row.copy(testDelayMillis = 0L, testCountry = null)
-                }
-            )
+        val groupsToReset = if (everyGroup) everyGroupIds() else listOf(groupId)
+        groupsToReset.forEach { resetGroup ->
+            mutableServerGroupState(resetGroup).update { current ->
+                current.copy(
+                    servers = current.servers.map { server ->
+                        if (server.testDelayMillis == 0L && server.testCountry == null) server
+                        else server.copy(testDelayMillis = 0L, testCountry = null)
+                    },
+                    rows = current.rows.map { row ->
+                        if (row.testDelayMillis == 0L && row.testCountry == null) row
+                        else row.copy(testDelayMillis = 0L, testCountry = null)
+                    }
+                )
+            }
         }
         val request = testRequests.beginBulk(groupId)
         // A favorite folder has no subscription index, so the worker must receive exact GUIDs
@@ -1071,8 +1105,12 @@ class MainViewModel(
         val virtualFolder = isFavoriteGroupId(groupId)
         val message = TestServiceMessage(
             key = AppConfig.MSG_MEASURE_CONFIG_START,
-            subscriptionId = storageGroupId(groupId),
-            serverGuids = if (virtualFolder || uiState.value.searchQuery.isNotEmpty()) serverGuids else emptyList(),
+            subscriptionId = if (everyGroup) "" else storageGroupId(groupId),
+            serverGuids = if (everyGroup || virtualFolder || uiState.value.searchQuery.isNotEmpty()) {
+                serverGuids
+            } else {
+                emptyList()
+            },
             onlyTcp = onlyTcp
         )
         _uiState.update {
@@ -1233,6 +1271,32 @@ class MainViewModel(
         }
         result += MmkvManager.decodeSubscriptions()
         return result
+    }
+
+    /**
+     * Every group id that can hold profiles: each stored subscription plus each favourite
+     * folder. The empty id that stands for "all profiles" is deliberately absent, because the
+     * profiles it names are already covered by the subscriptions.
+     */
+    private fun everyGroupIds(): List<String> =
+        getSubsList() + MmkvManager.decodeFavoriteFolders().map { favoriteGroupId(it.id) }
+
+    /**
+     * The profiles a test run should touch when every group is selected.
+     *
+     * A search that is narrowing the list still decides the result: the batch covers what the
+     * user can see, not the profiles a filter is hiding.
+     */
+    private fun everyGroupServers(): List<ServersCache> {
+        val keyword = uiState.value.searchQuery
+        val all = MmkvManager.decodeSubsList()
+            .flatMap { subId -> MmkvManager.decodeServerList(subId) }
+            .plus(MmkvManager.decodeFavoriteFolders().flatMap { it.serverGuids })
+            .distinct()
+            .mapNotNull { guid ->
+                MmkvManager.decodeServerConfig(guid)?.let { profile -> ServersCache(guid, profile) }
+            }
+        return if (keyword.isEmpty()) all else applyKeywordFilter(all, keyword)
     }
 
     private fun getServerGuidList(groupId: String): List<String> =

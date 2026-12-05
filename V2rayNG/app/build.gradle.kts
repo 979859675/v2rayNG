@@ -43,13 +43,31 @@ android {
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
+    signingConfigs {
+        // The keystore is committed at 证书/saierda.keystore in the repository root, which is
+        // the parent of this Gradle project. Its credentials are committed alongside it in
+        // 证书/saierda证书说明.txt; they are not secrets in this repository's model.
+        create("saierda") {
+            storeFile = project.file("../证书/saierda.keystore")
+            storePassword = "979859675"
+            keyAlias = "saierda"
+            keyPassword = "979859675"
+        }
+    }
+
     buildTypes {
         release {
             isMinifyEnabled = false
+            // Every published APK must carry this key: with a debug key each build gets a
+            // different signature and the next one cannot be installed over the previous.
+            signingConfig = signingConfigs.getByName("saierda")
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
             )
+        }
+        debug {
+            signingConfig = signingConfigs.getByName("saierda")
         }
     }
 

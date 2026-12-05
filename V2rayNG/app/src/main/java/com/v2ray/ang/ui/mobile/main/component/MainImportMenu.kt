@@ -38,6 +38,7 @@ enum class MainMoreMenuAction(@StringRes val labelRes: Int) {
     SortByTestResults(R.string.title_sort_by_test_results),
     TestAll(R.string.title_ping_all_server),
     TestAllRealPing(R.string.title_real_ping_all_server),
+    TestRealEveryGroup(R.string.title_real_ping_every_group),
     UpdateSubscriptions(R.string.title_sub_update),
     FavoriteFolders(R.string.favorite_folders)
 }
