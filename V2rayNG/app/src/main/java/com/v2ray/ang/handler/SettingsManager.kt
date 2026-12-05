@@ -35,6 +35,14 @@ import kotlin.random.Random
 
 object SettingsManager {
 
+    /**
+     * How many real-ping tests run at once when the setting has never been touched.
+     *
+     * This is the thread pool size, so it is also the number of delay measurements in flight.
+     * The country probe has its own, lower ceiling on top of it.
+     */
+    const val DEFAULT_REAL_PING_CONCURRENCY = 16
+
     fun initApp(context: Context) {
         ensureDefaultSettings()
         //ensureDefaultSubscription()
@@ -42,6 +50,25 @@ object SettingsManager {
         migrateServerListToSubscriptions()
         migrateHysteria2PinSHA256()
         migrateProxyChainProfileList()
+        migrateRealPingConcurrency()
+    }
+
+    /**
+     * Lifts a concurrency value left behind by a build whose default was six.
+     *
+     * That default was chosen when the batch could only run one probe at a time, and six is
+     * too low now that measurements and probes have separate ceilings. Anyone who never opened
+     * the setting would otherwise keep testing five or six at a time forever.
+     */
+    private fun migrateRealPingConcurrency() {
+        val stored = MmkvManager.decodeSettingsString(AppConfig.PREF_REAL_PING_CONCURRENCY)
+            ?.toIntOrNull() ?: return
+        if (stored in 1..6) {
+            MmkvManager.encodeSettings(
+                AppConfig.PREF_REAL_PING_CONCURRENCY,
+                DEFAULT_REAL_PING_CONCURRENCY.toString()
+            )
+        }
     }
 
     /**
@@ -403,7 +430,8 @@ object SettingsManager {
      * @return The number of concurrent real-ping tests (clamped to 1..32).
      */
     fun getRealPingConcurrency(): Int {
-        val value = MmkvManager.decodeSettingsString(AppConfig.PREF_REAL_PING_CONCURRENCY)?.toIntOrNull() ?: 16
+        val value = MmkvManager.decodeSettingsString(AppConfig.PREF_REAL_PING_CONCURRENCY)
+            ?.toIntOrNull() ?: DEFAULT_REAL_PING_CONCURRENCY
         return value.coerceIn(1, 32)
     }
 

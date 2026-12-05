@@ -35,22 +35,24 @@ internal object RealPingExecutionLimiter {
     /**
      * How many delay measurements may run at once.
      *
-     * This is the step that makes a batch fast, and it is what earlier builds did with sixteen
-     * threads and no trouble: a measurement holds one core briefly and then releases it.
+     * The worker already runs one coroutine per profile on a fixed thread pool sized by the
+     * concurrency setting, so this is a backstop for callers that bypass that pool, not the
+     * knob that makes a batch fast. It is deliberately not smaller than the pool: capping it
+     * lower would make the pool threads queue behind a slot while doing nothing.
      */
-    private const val MAX_CONCURRENT_MEASUREMENTS = 8
+    private const val MAX_CONCURRENT_MEASUREMENTS = 16
 
     private val measurementSlots = Semaphore(MAX_CONCURRENT_MEASUREMENTS)
 
     /**
      * How many country probes may run at once.
      *
-     * Kept separate from the measurement ceiling rather than nested inside it. Nesting would let
-     * eight holders of the outer slot fight over the inner ones, and those that lose keep the
-     * outer slot while doing nothing, which stalls the whole batch. Four probes plus eight
-     * measurements is twelve cores at most, below the sixteen that used to run here.
+     * A probe is the expensive half: it starts a second core and holds it for the whole lookup.
+     * The ceiling here is what keeps the peak number of live cores down, because a measurement
+     * plus its probe is two cores per profile. Six probes on top of the pool is well under the
+     * thirty-two that used to kill the process.
      */
-    private const val MAX_CONCURRENT_PROBES = 4
+    private const val MAX_CONCURRENT_PROBES = 6
 
     private val probeSlots = Semaphore(MAX_CONCURRENT_PROBES)
 

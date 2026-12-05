@@ -48,9 +48,13 @@ object OutboundCountryProbe {
             val probeController = CoreNativeManager.newCoreController(ProbeCallback())
             controller = probeController
             probeController.startLoop(probeConfig, 0)
+            // The full timeout is used here on purpose. Halving it made a batch finish sooner
+            // but left a share of the profiles with no country at all, which is what the label
+            // is for: a probe that times out has proved nothing, and the next profile in the
+            // queue is not worth more than a correct answer for this one.
             val country = SpeedtestManager.getRemoteIPInfo(
                 httpPort = port,
-                timeoutMillis = SpeedtestManager.BATCH_IP_API_TIMEOUT_MS
+                timeoutMillis = SpeedtestManager.DEFAULT_IP_API_TIMEOUT_MS
             )
                 ?.country
                 ?.trim()

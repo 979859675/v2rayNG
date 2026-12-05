@@ -21,7 +21,6 @@ object SpeedtestManager {
      * so that delay is paid a hundred times over unless it is trimmed.
      */
     const val DEFAULT_IP_API_TIMEOUT_MS = 5000
-    const val BATCH_IP_API_TIMEOUT_MS = 2500
 
     data class RemoteEndpointInfo(
         val country: String?,
