@@ -13,6 +13,7 @@ import com.v2ray.ang.handler.SettingsManager
 import com.v2ray.ang.handler.SpeedtestManager
 import com.v2ray.ang.util.CrashLog
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.CoroutineName
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.SupervisorJob
@@ -22,13 +23,14 @@ import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicInteger
 
 internal object RealPingExecutionLimiter {
     private val customConfigMutex = Mutex()
 
-    suspend fun <T> run(configType: EConfigType, block: () -> T): T {
+    suspend fun <T> run(configType: EConfigType, block: suspend () -> T): T {
         // Custom profiles bypass speed-test trimming and start complete Xray configs.
         // Parallel teardown can abort the native probe process, so serialize their
         // JNI measurements globally across batches.
@@ -50,12 +52,16 @@ internal object RealPingExecutionLimiter {
     private val countryProbeMutex = Mutex()
 
     /**
-     * Runs one probe at a time. `block` is blocking native work, so it is moved off the caller's
-     * thread; the mutex alone would park a dispatcher thread for the whole probe.
+     * Runs one probe at a time on a worker of its own.
+     *
+     * The block is blocking native work lasting a second or more, so waiting for the mutex and
+     * running the probe both happen off the caller's dispatcher; otherwise a six-slot batch would
+     * spend its whole time parked here instead of measuring the next profile.
      */
-    suspend fun <T> probeCountry(block: () -> T): T = countryProbeMutex.withLock {
-        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { block() }
-    }
+    suspend fun <T> probeCountry(block: () -> T): T =
+        withContext(Dispatchers.IO) {
+            countryProbeMutex.withLock { block() }
+        }
 }
 
 private data class RealPingMeasurement(val delayMillis: Long, val country: String? = null)

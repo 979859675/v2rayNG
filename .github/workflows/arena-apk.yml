@@ -88,24 +88,23 @@ jobs:
           if [ $first -ne 0 ] || [ $second -ne 0 ]; then
             echo "=== build validation failed ==="
             grep -hE "^e: |error:|FAILED|Execution failed|Caused by:" /tmp/test1.log /tmp/test2.log | head -100 || true
-            # The job log and its artifacts are not reachable from where this workflow is
-            # inspected, so the errors are pushed to a side branch instead.
-            mkdir -p /tmp/diag && cd /tmp/diag
-            git init -q . && git config user.email "ci@local" && git config user.name "ci"
-            {
-              echo "commit ${GITHUB_SHA}"
-              grep -hE "^e: |error:|FAILED|Execution failed|Caused by:" /tmp/test1.log /tmp/test2.log | head -60 || true
-            } > diag.txt
-            {
-              echo "# diag"
-              echo ""
-              echo '```'
-              cat diag.txt
-              echo '```'
-            } > README.md
-            git add . && git commit -q -m "diag for ${GITHUB_SHA}" || true
-            git push -q -f "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${GITHUB_REPOSITORY}.git" HEAD:refs/heads/arena-diag || \
-              echo "could not push diag branch"
+            # Neither the job log nor its artifacts can be fetched from the environment that
+            # inspects this run, so the errors are pushed to a side branch.
+            rm -rf /tmp/diag && mkdir -p /tmp/diag
+            cp /tmp/test1.log /tmp/test2.log /tmp/diag/ 2>/dev/null || true
+            grep -hE "^e: |error:|FAILED|Execution failed|Caused by:" /tmp/test1.log /tmp/test2.log \
+              | head -80 > /tmp/diag/errors.txt || true
+            cd /tmp/diag
+            git init -q .
+            git config user.email "ci@local"
+            git config user.name "ci"
+            git add -A
+            git commit -q -m "diag ${GITHUB_SHA}" || true
+            if git push --force "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${GITHUB_REPOSITORY}.git" HEAD:refs/heads/arena-diag; then
+              echo "diag branch updated"
+            else
+              echo "diag push failed"
+            fi
             exit 1
           fi
           echo "build validation passed"
