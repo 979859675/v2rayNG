@@ -1,0 +1,16 @@
+> Task :app:compilePlaystoreDebugKotlin FAILED
+e: file:///home/runner/work/v2rayNG/v2rayNG/V2rayNG/app/src/main/java/com/v2ray/ang/ui/mobile/SettingsActivity.kt:167:89 Unresolved reference 'SettingsManager'.
+e: file:///home/runner/work/v2rayNG/v2rayNG/V2rayNG/app/src/main/java/com/v2ray/ang/ui/tv/settings/TvSettingsForm.kt:109:89 Unresolved reference 'SettingsManager'.
+Execution failed for task ':app:compilePlaystoreDebugKotlin' (registered by plugin 'org.jetbrains.kotlin.android').
+org.gradle.api.tasks.TaskExecutionException: Execution failed for task ':app:compilePlaystoreDebugKotlin' (registered by plugin 'org.jetbrains.kotlin.android').
+Caused by: org.gradle.workers.internal.DefaultWorkerExecutor$WorkExecutionException: A failure occurred while executing org.jetbrains.kotlin.compilerRunner.btapi.BuildToolsApiCompilationWork
+Caused by: org.jetbrains.kotlin.gradle.tasks.CompilationErrorException: Unresolved reference 'SettingsManager'.
+BUILD FAILED in 1m 32s
+> Task :app:compilePlaystoreDebugKotlin FAILED
+e: file:///home/runner/work/v2rayNG/v2rayNG/V2rayNG/app/src/main/java/com/v2ray/ang/ui/mobile/SettingsActivity.kt:167:89 Unresolved reference 'SettingsManager'.
+e: file:///home/runner/work/v2rayNG/v2rayNG/V2rayNG/app/src/main/java/com/v2ray/ang/ui/tv/settings/TvSettingsForm.kt:109:89 Unresolved reference 'SettingsManager'.
+Execution failed for task ':app:compilePlaystoreDebugKotlin' (registered by plugin 'org.jetbrains.kotlin.android').
+org.gradle.api.tasks.TaskExecutionException: Execution failed for task ':app:compilePlaystoreDebugKotlin' (registered by plugin 'org.jetbrains.kotlin.android').
+Caused by: org.gradle.workers.internal.DefaultWorkerExecutor$WorkExecutionException: A failure occurred while executing org.jetbrains.kotlin.compilerRunner.btapi.BuildToolsApiCompilationWork
+Caused by: org.jetbrains.kotlin.gradle.tasks.CompilationErrorException: Unresolved reference 'SettingsManager'.
+BUILD FAILED in 8s
