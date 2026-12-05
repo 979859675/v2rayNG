@@ -30,6 +30,8 @@ import com.v2ray.ang.ui.backup.BackupActivity
 import com.v2ray.ang.ui.base.HelperBaseComponentActivity
 import com.v2ray.ang.ui.checkupdate.CheckUpdateActivity
 import com.v2ray.ang.ui.crash.CrashReportActivity
+import com.v2ray.ang.util.CrashHarvester
+import com.v2ray.ang.util.CrashLog
 import com.v2ray.ang.ui.logcat.LogcatActivity
 import com.v2ray.ang.ui.perappproxy.PerAppProxyActivity
 import com.v2ray.ang.ui.routing.RoutingSettingActivity
@@ -96,6 +98,24 @@ abstract class BaseMainActivity : HelperBaseComponentActivity() {
             if (refreshGroups) mainViewModel.onAction(MainAction.RefreshGroups)
             if (restartService) LauncherManager.restartService(this)
         }
+
+    /**
+     * Collects exit records every time the window comes back.
+     *
+     * The UI process usually outlives a failure in another one: a crash inside the test service
+     * (`:tasks`) leaves the screen running, so the harvest done at application start never runs
+     * again and the incident would stay unrecorded until the next cold start.
+     */
+    override fun onResume() {
+        super.onResume()
+        lifecycleScope.launch(Dispatchers.IO) {
+            try {
+                CrashHarvester.harvest(this@BaseMainActivity)
+            } catch (error: Throwable) {
+                CrashLog.record("resume harvest failed", error)
+            }
+        }
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         val destination = televisionDestination()

@@ -5,6 +5,7 @@ import com.v2ray.ang.R
 import com.v2ray.ang.ui.base.BaseViewModel
 import com.v2ray.ang.util.CrashHarvester
 import com.v2ray.ang.util.CrashLog
+import com.v2ray.ang.util.LogcatMonitor
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -62,6 +63,28 @@ class CrashReportViewModel(application: Application) : BaseViewModel(application
     }
 
     fun hasReports(): Boolean = _reports.value.isNotEmpty()
+
+    /**
+     * A short state line for the empty screen.
+     *
+     * Last time this screen said only "No crash reports" and that was true of the code as well:
+     * the recorder had failed to open its file and nothing anywhere said so. Whatever the state
+     * is, it is now readable from the UI.
+     */
+    fun diagnostics(): String = buildString {
+        val failure = CrashLog.failureReason
+        if (failure != null) {
+            appendLine("Recorder disabled: $failure")
+        } else {
+            appendLine("Recorder active: ${if (CrashLog.isReady) "writing" else "not writing"}")
+        }
+        appendLine("Logcat capture: ${if (LogcatMonitor.isRunning()) "running" else "stopped"}")
+        appendLine("Directory: ${CrashLog.directoryPath()}")
+        appendLine("Session file: ${CrashLog.sessionFileName() ?: "none"}")
+        appendLine("Session size: ${CrashLog.sessionSizeBytes()} B")
+        appendLine("Sessions on disk: ${CrashLog.allSessionFiles().size}")
+        appendLine("Reports on disk: ${CrashLog.listReports().size}")
+    }
 
     private fun load(): List<CrashReport> = CrashLog.listReports().map { file ->
         CrashReport(

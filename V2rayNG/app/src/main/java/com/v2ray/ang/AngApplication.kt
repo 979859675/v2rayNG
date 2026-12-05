@@ -29,11 +29,9 @@ class AngApplication : Application() {
         super.attachBaseContext(base)
         application = this
 
-        // Recording starts before anything else can fail. Every process gets its own session file:
-        // the UI, :tasks and :bg all run this, so a death in any of them leaves evidence behind.
-        CrashLog.install(this)
+        // Only the handler goes here: attachBaseContext runs before the context is fully usable,
+        // and touching filesDir from it is how the recorder ended up silently disabled.
         installHandlers()
-        LogcatMonitor.start()
     }
 
     /**
@@ -61,6 +59,9 @@ class AngApplication : Application() {
     override fun onCreate() {
         super.onCreate()
 
+        // Recording starts first, now that the context is fully usable.
+        CrashLog.install(this)
+        LogcatMonitor.start()
         CrashLog.event("application created (pid=${android.os.Process.myPid()})")
 
         // Drains the exit records the system kept for the previous run and writes a report for

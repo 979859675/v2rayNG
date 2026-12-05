@@ -62,9 +62,10 @@ object CrashHarvester {
                 CrashLog.writeReport(kind, body)?.let {
                     written += it
                     CrashLog.markCaptured(info.timestamp)
+                    // The session is only disposable once its contents are in the report.
+                    session?.delete()
+                    deleteOrphanForPid(info.pid)
                 }
-                session?.delete()
-                deleteOrphanForPid(info.pid)
             }
         }
 
@@ -83,11 +84,13 @@ object CrashHarvester {
                 appendLine()
                 appendLine(CrashLog.tailOf(orphan, MAX_TAIL_LINES))
             }
+            // Deleting regardless of the write result throws the only copy of the evidence away
+            // when the write fails, which is exactly what happens when the disk is full.
             CrashLog.writeReport("exit-unrecorded-pid$pid", body)?.let {
                 written += it
                 CrashLog.markCaptured(System.currentTimeMillis())
+                orphan.delete()
             }
-            orphan.delete()
         }
 
         if (newest > since) CrashLog.markHarvest(newest)

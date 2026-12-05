@@ -38,6 +38,24 @@ internal object RealPingExecutionLimiter {
             block()
         }
     }
+
+    /**
+     * Serializes the egress-country probe across every worker.
+     *
+     * The delay measurement and the probe each bring up a core on the same thread, one after the
+     * other, so the two native instances overlap for a moment. With sixteen threads doing that at
+     * once the app died the instant a real-connection test started. The probe is what added the
+     * second core, so it is the part that has to wait its turn.
+     */
+    private val countryProbeMutex = Mutex()
+
+    /**
+     * Runs one probe at a time. `block` is blocking native work, so it is moved off the caller's
+     * thread; the mutex alone would park a dispatcher thread for the whole probe.
+     */
+    suspend fun <T> probeCountry(block: () -> T): T = countryProbeMutex.withLock {
+        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { block() }
+    }
 }
 
 private data class RealPingMeasurement(val delayMillis: Long, val country: String? = null)
@@ -146,7 +164,9 @@ class RealPingWorkerService(
             // A successful real connection is probed through the same config to observe the
             // actual egress IP's country; TCPing-only batches never reach this point.
             CrashLog.event("country probe begin $guid")
-            val country = OutboundCountryProbe.probe(configResult.content, guid)
+            val country = RealPingExecutionLimiter.probeCountry {
+                OutboundCountryProbe.probe(configResult.content, guid)
+            }
             CrashLog.event("country probe end $guid country=$country")
             RealPingMeasurement(delay, country)
         }

@@ -30,34 +30,40 @@ object OutboundCountryProbe {
     private val portCursor = AtomicInteger(0)
     private val portLock = Any()
     private val portsInUse = HashSet<Int>()
-    // gomobile's NewCoreController registers a process-wide log handler; serialize its creation.
-    private val controllerLock = Any()
+
+    /**
+     * Guards everything the native library touches. Callers serialize whole probes through
+     * RealPingExecutionLimiter.probeCountry, but this stays as a second line of defence because
+     * overlapping cores take the process down hard.
+     */
+    private val probeLock = Any()
 
     /**
      * Returns the raw country reported by the IP API for `speedtestConfigJson`, or null when the
      * probe cannot be completed. A failure leaves no country rather than a guessed one.
      */
-    fun probe(speedtestConfigJson: String, guid: String): String? {
-        val port = acquirePort() ?: return null
+    fun probe(speedtestConfigJson: String, guid: String): String? = synchronized(probeLock) {
+        val port = acquirePort() ?: return@synchronized null
         var controller: CoreController? = null
         try {
             val probeConfig = buildProbeConfig(speedtestConfigJson, port)
             if (probeConfig == null) {
                 LogUtil.w(AppConfig.TAG, "RealPing egress-country probe: unusable speedtest config for guid=$guid")
-                return null
+                return@synchronized null
             }
-            val probeController = synchronized(controllerLock) {
-                CoreNativeManager.newCoreController(ProbeCallback())
-            }
+            LogUtil.i(AppConfig.TAG, "RealPing egress-country probe: starting core on port $port for guid=$guid")
+            val probeController = CoreNativeManager.newCoreController(ProbeCallback())
             controller = probeController
             probeController.startLoop(probeConfig, 0)
-            return SpeedtestManager.getRemoteIPInfo(port)
+            val country = SpeedtestManager.getRemoteIPInfo(port)
                 ?.country
                 ?.trim()
                 ?.takeIf { it.isNotEmpty() }
+            LogUtil.i(AppConfig.TAG, "RealPing egress-country probe: finished guid=$guid country=$country")
+            country
         } catch (error: Exception) {
             LogUtil.e(AppConfig.TAG, "RealPing egress-country probe failed for guid=$guid", error)
-            return null
+            null
         } finally {
             try {
                 controller?.stopLoop()

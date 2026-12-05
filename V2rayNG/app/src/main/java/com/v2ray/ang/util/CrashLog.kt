@@ -58,28 +58,67 @@ object CrashLog {
     /**
      * Starts the session file for the current process. Safe to call more than once.
      */
+    /**
+     * Set when setup failed, so the reason can be shown instead of an empty screen.
+     */
+    @Volatile
+    var failureReason: String? = null
+        private set
+
     fun install(context: Context) {
         synchronized(lock) {
             if (writer != null) return
             val appContext = context.applicationContext ?: context
-            val base = File(appContext.filesDir, DIR_NAME)
-            base.mkdirs()
-            val reports = File(base, REPORT_DIR_NAME)
-            reports.mkdirs()
-            root = base
-            reportRoot = reports
-            pruneReportsLocked(reports)
+            try {
+                val base = File(appContext.filesDir, DIR_NAME)
+                if (!base.exists() && !base.mkdirs()) {
+                    failureReason = "could not create ${base.absolutePath}"
+                    return
+                }
+                val reports = File(base, REPORT_DIR_NAME)
+                if (!reports.exists() && !reports.mkdirs()) {
+                    failureReason = "could not create ${reports.absolutePath}"
+                    return
+                }
+                root = base
+                reportRoot = reports
+                pruneReportsLocked(reports)
 
-            val file = File(base, sessionNameLocked())
-            session = file
-            openLocked(file)
-            appendLocked(banner(appContext))
-            appendLocked("#SESSION start")
+                val file = File(base, sessionNameLocked())
+                session = file
+                openLocked(file)
+                if (writer == null) {
+                    failureReason = "could not open ${file.absolutePath}"
+                    return
+                }
+                appendLocked(banner(appContext))
+                appendLocked("#SESSION start")
+            } catch (error: Throwable) {
+                // Swallowing this silently is what made the screen look empty with no clue why.
+                failureReason = "${error.javaClass.simpleName}: ${error.message}"
+                writer = null
+            }
         }
     }
 
     val isReady: Boolean
         get() = synchronized(lock) { writer != null }
+
+    fun directoryPath(): String = root?.absolutePath ?: "not initialised"
+
+    fun sessionFileName(): String? = session?.name
+
+    fun sessionSizeBytes(): Long = session?.length() ?: 0L
+
+    /**
+     * Every session file present, whether its process is still running or not. Used only by the
+     * diagnostics line, which must show files that exist rather than files that are collectable.
+     */
+    fun allSessionFiles(): List<File> {
+        val base = root ?: return emptyList()
+        return (base.listFiles() ?: emptyArray())
+            .filter { it.isFile && it.name.startsWith(SESSION_PREFIX) && it.name.endsWith(SESSION_SUFFIX) }
+    }
 
     /**
      * Appends a raw line exactly as captured, used for logcat output which already carries its
@@ -192,7 +231,17 @@ object CrashLog {
     internal fun isProcessAlive(pid: Int): Boolean {
         if (pid <= 0) return false
         return try {
-            File("/proc/$pid").exists()
+            if (!File("/proc/$pid").exists()) return false
+            // A dead process can linger in /proc as a zombie while its parent has not reaped it,
+            // and a logged crash of a service process (":tasks") is exactly where that happens.
+            // Reading the state letter is the difference between collecting that log and leaving
+            // it on disk forever.
+            val stat = File("/proc/$pid/stat").readText()
+            // Format: "pid (comm) S ..." - comm may contain spaces and parentheses, so the state
+            // is taken from after the last ')'.
+            val stateIndex = stat.lastIndexOf(')') + 2
+            if (stateIndex <= 0 || stateIndex >= stat.length) return true
+            stat[stateIndex] != 'Z'
         } catch (ignored: Throwable) {
             false
         }
@@ -333,7 +382,10 @@ object CrashLog {
 
     private fun openLocked(file: File) {
         writer = try {
-            BufferedWriter(OutputStreamWriter(FileOutputStream(file, true), Charsets.UTF_8), 16 * 1024)
+            // A small buffer with a flush after every line is deliberate. A native fault runs no
+            // Java code at all, so anything still buffered when the process dies is lost. The
+            // write rate is one line per log entry, which is cheap enough to pay for durability.
+            BufferedWriter(OutputStreamWriter(FileOutputStream(file, true), Charsets.UTF_8), 256)
         } catch (ignored: Throwable) {
             null
         }
@@ -344,6 +396,8 @@ object CrashLog {
         try {
             out.append(line)
             out.newLine()
+            // Never leave a line in the buffer: the process may be gone a millisecond from now.
+            out.flush()
         } catch (ignored: Throwable) {
         }
     }
